@@ -33,7 +33,7 @@ Node 22.19 or newer is needed.
 
 In the Cloudflare dashboard, create a Worker by importing this repository. Leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` holds the settings and runs the build.
 
-Written answers use Cloudflare Workers AI through the `AI` binding, so there is no key to add. `src/worker.js` tries GLM 4.7 Flash first, then Gemma 4 26B.
+Written answers use Cloudflare Workers AI through the `AI` binding, so there is no key to add. `src/worker.js` tries Gemma 4 26B first, then GLM 4.7 Flash.
 
 Cloudflare includes [10,000 free units a day](https://developers.cloudflare.com/workers-ai/platform/pricing/). On the Free plan requests stop when they run out, and the page shows quoted answers until the reset at 00:00 UTC. On the Paid plan extra use is billed. Written answers are limited to about 10 questions per minute for each visitor, counted per location.
 
