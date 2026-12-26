@@ -71,15 +71,18 @@ async function ask(request, env) {
   const prep = prepare(index, question, { people: known, from, to, topic: ['calls', 'callbacks'].includes(topic) ? topic : undefined, tools: on }, depth);
   if (prep.done) return json({ fallback: true }); // Numbers and refusals never need the model.
 
-  const evidence = prep.hits.map(({ chunk: c }, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${c.text}`).join('\n');
+  // Oldest first, with "this week" spelled out, so the model does not have to work out any date.
+  const hits = prep.hits.map((h) => h.chunk).sort((a, b) => a.date.localeCompare(b.date));
+  const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
+  const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
   const text = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
   if (text.includes('NOT_COVERED')) return json({ kind: 'declined', text: 'The connected tools do not answer that question.' });
   const cited = [...text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap((m) => m[1].split(',').map(Number));
   const given = new Set(numbersIn(`${evidence} ${figures} ${question}`));
   // An answer with a missing or invented source, or an invented number, is thrown away. The browser then shows direct quotes.
-  if (!text || !cited.length || cited.some((n) => n < 1 || n > prep.hits.length) || numbersIn(text).some((n) => !given.has(n))) return json({ fallback: true });
-  return json({ kind: 'written', text, sources: [...new Set(cited)].map((n) => ({ n, id: prep.hits[n - 1].chunk.id })) });
+  if (!text || !cited.length || cited.some((n) => n < 1 || n > hits.length) || numbersIn(text).some((n) => !given.has(n))) return json({ fallback: true });
+  return json({ kind: 'written', text, sources: [...new Set(cited)].map((n) => ({ n, id: hits[n - 1].id })) });
 }
 
 export default {
