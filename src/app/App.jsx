@@ -93,7 +93,7 @@ export default function App() {
         ) : null}
 
         <header className="top">
-          <button type="button" className="brand" onClick={reset} aria-label="Zevian Ask, start again"><img src="./logo.png" alt="" width="30" height="30" /><span>Zevian</span></button>
+          <button type="button" className="brand" onClick={reset} aria-label="Zevian Ask, start again"><picture><source media="(max-width: 600px)" srcSet="./logo-mark.png" width="34" height="36" /><img src="./logo-full.png" alt="" width="113" height="48" /></picture></button>
           <RubberSegment aria-label="View" items={[{ value: 'ask', label: 'Ask' }, { value: 'reports', label: 'Reports' }]} value={view} onChange={(v) => { location.hash = v; }} radius={14} />
           {chatting && view === 'ask' ? <button type="button" className="quiet" onClick={reset}>New chat</button> : <span className="quiet-space" />}
         </header>
