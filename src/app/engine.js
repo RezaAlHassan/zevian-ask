@@ -1,33 +1,34 @@
 // Connects the screens to the search code in src/rag.
-import { buildIndex } from '../rag/retrieve.js';
+import { buildIndex, inside, weekStart } from '../rag/retrieve.js';
 import { prepare, quoteAnswer, MIN_SUPPORT } from '../rag/answer.js';
 import { niceDate } from '../rag/text.js';
-import { MEASURES, targetSection, targetTurn } from '../rag/targets.js';
+import { canTarget, targetTopic, targetTurn } from '../rag/targets.js';
 
 export const SAMPLE_TARGET = 'Each rep should close 75 calls a week';
 export const DEPTHS = { 'Quick read': { read: 3, quotes: 2 }, 'Standard read': { read: 6, quotes: 3 }, 'Deep read': { read: 10, quotes: 6 } };
 
 export async function loadIndex() {
   const load = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
-  const [data, vectors] = await Promise.all([load('./data/reports.json'), load('./data/vectors.json')]);
+  const [data, vectors] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json')]);
   return buildIndex(data, vectors);
 }
 
-export const weeks = (index) => [...new Set(index.data.reports.map((r) => r.date))].sort();
 export const rangeText = (s) => (s.from === s.to ? niceDate(s.from) : `${niceDate(s.from)} to ${niceDate(s.to)}`);
+const sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
 
 export function periods(index) {
-  const all = weeks(index);
-  const make = (key, name, list) => ({ key, name, tag: `${index.data.reports.filter((r) => list.includes(r.date)).length} reports`, from: list[0], to: list.at(-1) });
+  const { days, weeks } = index.data;
+  const make = (key, name, from, to) => ({ key, name, tag: `${sum(days.filter((d) => d.date >= from && d.date <= to), 'calls').toLocaleString('en')} calls`, from, to });
+  const start = days.map((d) => d.date).sort()[0], end = weeks.at(-1);
   return [
-    make('all', 'All weeks', all),
-    make('july', 'July', all.filter((d) => d.startsWith('2026-07'))),
-    make('june', 'June', all.filter((d) => d.startsWith('2026-06'))),
-    make('latest', 'Latest week', all.slice(-1)),
+    make('all', 'All weeks', start, end),
+    make('july', 'July', '2026-07-01', end),
+    make('june', 'June', start, '2026-06-30'),
+    make('latest', 'Latest week', weekStart(end), end),
   ];
 }
 
-// The hosted version can write answers with a language model. Without it, the page quotes the reports.
+// The hosted version can write answers with a language model. Without it, the page quotes the records.
 let live = true;
 async function write(question, scope, depth) {
   if (!live) return null;
@@ -47,48 +48,47 @@ async function write(question, scope, depth) {
 const KEY = 'zevian-ask-targets';
 let targets = [];
 export const hasTargets = () => targets.length > 0;
-try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(kept)) targets = kept.filter((t) => MEASURES[t?.measure] && t.value > 0); } catch { /* Storage is blocked: targets last until the page closes. */ }
+try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(kept)) targets = kept.filter(canTarget); } catch { /* Storage is blocked: targets last until the page closes. */ }
 function keep(next) {
   targets = next;
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* Same as above. */ }
 }
 
-export function think(index, question, period, effort) {
-  const target = targetTurn(index, question, { people: [], from: period.from, to: period.to }, targets);
+const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+
+export function think(index, question, period, effort, tools) {
+  const chosen = { people: [], from: period.from, to: period.to, tools };
+  const target = tools.includes('hubspot') ? targetTurn(index, question, chosen, targets) : null;
   if (target) {
     keep(target.targets);
     return { steps: target.steps, settled: target.settled, answer: Promise.resolve(target.answer) };
   }
   const { read, quotes } = DEPTHS[effort] ?? DEPTHS['Standard read'];
-  const scope = { people: [], from: period.from, to: period.to, criterion: targetSection(question, targets) };
+  const scope = { ...chosen, topic: targetTopic(question, targets) };
   const prep = prepare(index, question, scope, read);
-  const inScope = (x) => prep.scope.people.includes(x.person) && x.date >= prep.scope.from && x.date <= prep.scope.to;
-  const reports = index.data.reports.filter(inScope).length;
-  const sections = index.chunks.filter(inScope).length;
-  const who = prep.scope.people.length === index.data.people.length ? 'everyone' : prep.scope.people.map((p) => index.names[p]).join(' and ');
-  const steps = [`Opened ${reports} report${reports === 1 ? '' : 's'} from ${who}, ${rangeText(prep.scope)}`];
+  const records = index.chunks.filter((c) => inside(prep.scope, c)).length;
+  const calls = sum(index.data.days.filter((d) => inside(prep.scope, d)), 'calls');
+  const who = prep.scope.people.length === index.data.people.length ? 'everyone' : and(prep.scope.people.map((p) => index.names[p]));
+  const steps = [prep.scope.tools.length ? `Opened ${and(prep.scope.tools.map((t) => index.toolNames[t]))} for ${who}, ${rangeText(prep.scope)}` : 'Found no tool turned on'];
   let settled;
   if (prep.done?.kind === 'numbers') {
-    steps.push('Saw a question about numbers', 'Calculated the answer from the scores');
-    settled = 'Calculated from the scores';
-  } else if (!sections) {
-    steps.push('Found nothing to search');
-    settled = 'Stopped before answering';
+    steps.push('Saw a question about figures', `Added up ${calls.toLocaleString('en')} calls`);
+    settled = `Counted from ${calls.toLocaleString('en')} calls`;
   } else if (prep.done) {
-    steps.push(`Checked coverage: ${Math.round(prep.support * 100)}% of the question, ${Math.round(MIN_SUPPORT * 100)}% needed`);
+    steps.push(prep.support < MIN_SUPPORT && prep.support > 0 ? `Checked coverage: ${Math.round(prep.support * 100)}% of the question, ${Math.round(MIN_SUPPORT * 100)}% needed` : 'Found nothing to answer from');
     settled = 'Stopped before answering';
   } else if (prep.hits[0].rule) {
-    steps.push('Saw a question about one person', `Read ${prep.hits.length} sections, ${prep.hits[0].rule === 'Newest report' ? 'newest first' : 'lowest scores first'}`);
-    settled = `Read ${prep.hits.length} of ${sections} sections`;
+    steps.push('Saw a question about one person', `Read ${prep.hits.length} records, ${prep.hits[0].rule === 'Newest records' ? 'newest first' : 'looking for signs of trouble'}`);
+    settled = `Read ${prep.hits.length} of ${records} records`;
   } else {
     steps.push(
-      prep.support >= MIN_SUPPORT ? `Checked coverage: ${Math.round(prep.support * 100)}% of the question` : 'Checked coverage: two topic words share a section',
-      `Compared ${sections} sections by words and by meaning`,
+      prep.support >= MIN_SUPPORT ? `Checked coverage: ${Math.round(prep.support * 100)}% of the question` : 'Checked coverage: two topic words share a record',
+      `Compared ${records} records by words and by meaning`,
       `Kept the ${prep.hits.length} strongest match${prep.hits.length === 1 ? '' : 'es'}`);
-    settled = `Searched ${sections} sections`;
+    settled = `Searched ${records} records`;
   }
   const answer = prep.done ? Promise.resolve(prep.done)
-    : write(question, scope, read).then((w) => (w ? { ...w, cited: (w.sources ?? []).map((s) => s.reportId) } : quoteAnswer(index, question, prep, quotes)));
+    : write(question, scope, read).then((w) => (w ? { ...w, cited: (w.sources ?? []).map((s) => s.id) } : quoteAnswer(index, question, prep, quotes)));
   return { prep, steps, settled, answer };
 }
 
@@ -98,7 +98,7 @@ export function followUps(index, question, turn) {
     if (!targets.length) return [SAMPLE_TARGET];
     return [behind && `Why is ${behind.name.split(' ')[0]} behind target?`, 'Who is behind target?', 'Remove all targets'].filter((q) => q && q !== question).slice(0, 3);
   }
-  const person = turn.answer.cited?.[0] && index.data.reports.find((r) => r.id === turn.answer.cited[0]).person;
+  const person = index.chunks.find((c) => c.id === turn.answer.cited?.[0])?.person ?? turn.answer.groups?.[0]?.rows[0]?.person;
   const first = person && index.names[person].split(' ')[0];
   const pool = [first && `How is ${first} doing?`, 'Who improved the most?', 'Did anyone promise the wrong refund period?', 'How did the team handle the phone outage?'];
   return pool.filter((q) => q && q !== question).slice(0, 2);

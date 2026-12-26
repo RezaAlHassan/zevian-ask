@@ -28,11 +28,8 @@ export function buildIndex(data, vec) {
   };
 
   const names = Object.fromEntries(data.people.map((p) => [p.id, p.name]));
-  const labels = Object.fromEntries(data.kpi.criteria.map((c) => [c.id, c.name]));
-  const chunks = data.reports.flatMap((r) => r.sections.map((s) => ({
-    id: `${r.id}-${s.criterion}`, reportId: r.id, person: r.person, name: names[r.person], date: r.date,
-    criterion: s.criterion, label: labels[s.criterion], text: s.text, score: s.score, terms: terms(s.text),
-  })));
+  const toolNames = Object.fromEntries(data.tools.map((t) => [t.id, t.name]));
+  const chunks = data.records.map((r) => ({ ...r, name: names[r.person], label: `${toolNames[r.tool]} ${r.kind}`, terms: terms(`${r.contact} ${r.text}`) }));
 
   // Remove what every chunk has in common, so the vectors show how chunks differ.
   const raw = chunks.map((c) => mean(c.text));
@@ -45,8 +42,10 @@ export function buildIndex(data, vec) {
   const idf = (t) => Math.log(1 + (chunks.length - (df.get(t) ?? 0) + 0.5) / ((df.get(t) ?? 0) + 0.5));
   const avgLen = chunks.reduce((s, c) => s + c.terms.length, 0) / chunks.length;
   const vocab = [...new Set(chunks.flatMap((c) => content(c.text)))].filter(wordVec);
-  return { data, chunks, embed, wordVec, idf, df, avgLen, vocab, names };
+  return { data, toolNames, chunks, embed, wordVec, idf, df, avgLen, vocab, names };
 }
+
+export const weekStart = (friday) => new Date(Date.parse(friday) - 4 * 864e5).toISOString().slice(0, 10);
 
 // Reads people and dates out of the question. It can narrow the chosen scope, never widen it.
 export function resolveScope(index, question, scope) {
@@ -54,7 +53,7 @@ export function resolveScope(index, question, scope) {
   const named = index.data.people.filter((p) => p.name.toLowerCase().split(' ').some((n) => w.includes(n))).map((p) => p.id);
   const allowed = scope.people?.length ? scope.people : index.data.people.map((p) => p.id);
   let from = scope.from, to = scope.to;
-  const inScope = [...new Set(index.data.reports.map((r) => r.date))].filter((d) => d >= from && d <= to).sort();
+  const fridays = index.data.weeks.filter((d) => d >= from && d <= to);
   const narrow = (a, b) => { from = a > from ? a : from; to = b < to ? b : to; };
   let dated = false;
   MONTHS.forEach((m, i) => {
@@ -66,11 +65,15 @@ export function resolveScope(index, question, scope) {
     const day = [w[at + 1], w[at - 1]].map(Number).find((n) => n >= 1 && n <= 31);
     if (day) { const d = `${mm}-${String(day).padStart(2, '0')}`; narrow(d, d); } else narrow(`${mm}-01`, `${mm}-31`);
   });
-  if (!dated && inScope.length && /\b(this week|latest|most recent|last report)\b/i.test(question)) narrow(inScope.at(-1), inScope.at(-1));
-  if (!dated && inScope.length > 1 && /\blast week\b/i.test(question)) narrow(inScope.at(-2), inScope.at(-2));
-  return { people: named.length ? named.filter((p) => allowed.includes(p)) : allowed, from, to,
+  const week = (friday) => narrow(weekStart(friday), friday);
+  if (!dated && fridays.length && /\b(this week|latest|most recent)\b/i.test(question)) week(fridays.at(-1));
+  if (!dated && fridays.length > 1 && /\blast week\b/i.test(question)) week(fridays.at(-2));
+  return { people: named.length ? named.filter((p) => allowed.includes(p)) : allowed, from, to, tools: scope.tools ?? index.data.tools.map((t) => t.id),
     named, outside: named.filter((p) => !allowed.includes(p)) };
 }
+
+// Works for records and for daily figures, which all come from HubSpot.
+export const inside = (scope, x) => scope.people.includes(x.person) && x.date >= scope.from && x.date <= scope.to && (scope.tools?.includes(x.tool ?? 'hubspot') ?? true);
 
 const nameWords = (index) => new Set([...index.data.people.flatMap((p) => p.name.toLowerCase().split(' ')), ...MONTHS.map((m) => m.toLowerCase())]);
 
@@ -78,7 +81,7 @@ export function search(index, question, scope, limit = 6) {
   const skip = nameWords(index);
   const plain = content(question.replace(/['’]s\b/g, '')).filter((w) => !skip.has(w) && !/^\d+$/.test(w));
   const query = plain.join(' ');
-  const pool = index.chunks.filter((c) => scope.people.includes(c.person) && c.date >= scope.from && c.date <= scope.to);
+  const pool = index.chunks.filter((c) => inside(scope, c));
   if (!pool.length) return { hits: [], support: 0, together: 0, pool: 0 };
 
   // Support: does the evidence cover the words in the question, directly or through a close word?

@@ -1,23 +1,30 @@
-// Turns the sample reports into chunks and picks the word vectors the demo needs.
+// Turns the sample activity into the file the app loads, and picks the word vectors it needs.
 // Usage: node scripts/build-data.mjs /path/to/wink-embeddings-sg-100d.json
 import { readFileSync, writeFileSync } from 'node:fs';
-import { org, kpi, people, absences, reports } from './reports.source.mjs';
+import { org, people, tools, weeks, figures, records } from './activity.source.mjs';
 import { words } from '../src/rag/text.js';
 
-const round1 = (n) => Math.round(n * 10) / 10;
-const out = reports.map(([person, date, ...parts]) => ({
-  id: `${person}-${date}`, person, date,
-  score: round1(parts.reduce((s, [, score], i) => s + score * kpi.criteria[i].weight / 100, 0)),
-  sections: parts.map(([text, score], i) => ({ criterion: kpi.criteria[i].id, text, score })),
+const TOOL = { call: 'hubspot', note: 'hubspot', email: 'gmail', meeting: 'calendar' };
+const day = (friday, back) => new Date(Date.parse(friday) - back * 864e5).toISOString().slice(0, 10);
+const part = (total, i) => Math.floor((total * (i + 1)) / 5) - Math.floor((total * i) / 5);
+const days = people.flatMap((p) => weeks.flatMap((friday, w) => {
+  const f = figures[p.id][w];
+  return f ? [0, 1, 2, 3, 4].map((i) => { const [calls, closed, due, made] = f.map((n) => part(n, i)); return { person: p.id, date: day(friday, 4 - i), calls, closed, due, made }; }) : [];
 }));
-writeFileSync(new URL('../public/data/reports.json', import.meta.url),
-  JSON.stringify({ org, kpi, people, absences, reports: out }, null, 1));
+if (days.some((d) => d.closed > d.calls)) throw new Error('A day has more closed calls than calls.');
+const seen = {};
+const out = records.map(([person, date, kind, contact, text]) => {
+  const key = `${person}-${date}`;
+  seen[key] = (seen[key] ?? 0) + 1;
+  return { id: `${key}-${seen[key]}`, person, date, tool: TOOL[kind], kind, contact, text };
+});
+writeFileSync(new URL('../public/data/activity.json', import.meta.url), JSON.stringify({ org, people, tools, weeks, days, records: out }));
 
 const src = process.argv[2];
-if (!src) { console.log('Reports written. Pass the vector file to rebuild vectors.json too.'); process.exit(); }
+if (!src) { console.log('Activity written. Pass the vector file to rebuild vectors.json too.'); process.exit(); }
 const emb = JSON.parse(readFileSync(src, 'utf8'));
-const KEEP = 14000; // most common English words, plus every word in the reports
-const need = new Set(reports.flatMap(([, , ...p]) => p.flatMap(([t]) => words(t))));
+const KEEP = 14000; // most common English words, plus every word in the records
+const need = new Set(records.flatMap((r) => words(r[4])));
 const vocab = emb.words.filter((w, i) => /^[a-z]+$/.test(w) && (i < KEEP || need.has(w)));
 const dims = emb.dimensions;
 const bytes = new Int8Array(vocab.length * dims);
@@ -31,4 +38,4 @@ writeFileSync(new URL('../public/data/vectors.json', import.meta.url), JSON.stri
   source: 'wink-embeddings-sg-100d 1.1.0 (MIT), reduced to 8 bit', dims,
   words: vocab.join(' '), ranks: vocab.map((w) => emb.words.indexOf(w)), data: Buffer.from(bytes.buffer).toString('base64'),
 }));
-console.log(`${out.length} reports, ${vocab.length} word vectors`);
+console.log(`${out.length} records, ${days.length} days, ${vocab.length} word vectors`);
