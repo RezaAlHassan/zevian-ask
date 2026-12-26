@@ -48,9 +48,10 @@ test('server: returns a checked profile, keeps it, and falls back on a bad one',
   const env = (...texts) => ({ AI: { run: async () => ({ choices: [{ message: { content: texts[Math.min(calls++, texts.length - 1)] } }] }) } });
   assert.equal((await get('nobody', env('')))[0], 400);
   assert.deepEqual((await get('priya', {}))[1], { fallback: true });
-  assert.deepEqual((await get('priya', env('not json')))[1], { fallback: true });
+  assert.equal((await get('priya', env('not json')))[1].fallback, true);
   const good = '```json\n{"summary":"Priya Nair keeps customers.","strengths":[{"title":"Keeps customers","records":[4,5]}]}\n```';
-  calls = 0; assert.deepEqual((await get('priya', env(good, '{"summary":false,"strengths":[{"shows":[4,5]}]}')))[1], { fallback: true });
+  const no = '{"summary":false,"strengths":[{"shows":[4,5]}]}';
+  calls = 0; assert.equal((await get('priya', env(good, no, good, no)))[1].fallback, true); assert.equal(calls, 4);
   calls = 0; const [, out] = await get('priya', env(good, '{"summary":true,"strengths":[{"shows":[4,5],"against":[]}]}'));
   assert.deepEqual(out.draft.strengths[0].records, ['priya-2026-06-10-1', 'priya-2026-06-11-1']);
   calls = 0; await get('priya', env(good)); assert.equal(calls, 0);

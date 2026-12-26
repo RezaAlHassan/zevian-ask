@@ -68,13 +68,20 @@ async function profileReply(request, env) {
     if (await limited(request, env)) return json({ error: 'Too many questions. Wait a minute.' }, 429);
     const records = index.chunks.filter((c) => c.person === person.id).sort((a, b) => a.date.localeCompare(b.date));
     const about = `Agent: ${person.name}, ${person.title}.\n\nActivity records:\n${evidenceOf(records)}`;
-    const { model, raw } = await write(env, about, PROFILE_RULES);
-    const first = raw && readDraft(raw, records);
-    if (!checkProfile(index, person.id, first)) return json({ fallback: true });
-    const second = await write(env, `${about}\n\n${claimsOf(first)}`, CHECK_RULES);
-    const draft = second.raw && applyCheck(first, second.raw, records);
-    if (!checkProfile(index, person.id, draft)?.strengths.length) return json({ fallback: true });
-    profiles.set(person.id, { model, draft });
+    // Two tries. A profile with no strength is kept only when neither try finds one.
+    let best = null;
+    const tries = [];
+    for (let i = 0; i < 2 && !best?.draft.strengths.length; i++) {
+      const { model, raw } = await write(env, about, PROFILE_RULES);
+      const first = raw && readDraft(raw, records);
+      if (!checkProfile(index, person.id, first)) { tries.push(raw || 'no reply'); continue; }
+      const second = await write(env, `${about}\n\n${claimsOf(first)}`, CHECK_RULES);
+      tries.push(first, second.raw);
+      const draft = second.raw && applyCheck(first, second.raw, records);
+      if (checkProfile(index, person.id, draft)) best = { model, draft };
+    }
+    if (!best) return json({ fallback: true, tries });
+    profiles.set(person.id, { ...best, tries });
   }
   return json(profiles.get(person.id));
 }
