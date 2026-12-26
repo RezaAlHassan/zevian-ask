@@ -76,7 +76,10 @@ async function ask(request, env) {
   const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
   const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
-  const { model, text } = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
+  // Questions about one person name no topic, so say what the records are and what to do with them.
+  const rule = prep.hits[0].rule;
+  const task = !rule ? '' : `\n\nThis question is covered. ${rule === 'Newest records' ? 'Give the calculated figures, then two things the newest records show.' : 'The records show signs of trouble. Give the change in the calculated figures, then what the records point to. Say "the records point to", because they do not prove a cause.'} Cite at least two records.`;
+  const { model, text } = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}${task}`);
   // A question about one person always has records to show, so quote them when the model will not answer.
   if (text.includes('NOT_COVERED') && prep.hits[0].rule) return json({ fallback: true });
   if (text.includes('NOT_COVERED')) return json({ kind: 'declined', text: 'The connected tools do not answer that question.' });
