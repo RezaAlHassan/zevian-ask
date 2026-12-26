@@ -48,13 +48,13 @@ async function ask(request, env) {
 
   const body = await request.json().catch(() => null);
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
-  const { people, from, to } = body?.scope ?? {};
+  const { people, from, to, criterion } = body?.scope ?? {};
   const depth = DEPTHS.includes(body?.depth) ? body.depth : 6;
   if (!question || question.length > 300 || !isDate(from) || !isDate(to) || !Array.isArray(people)) return json({ error: 'Bad request.' }, 400);
   const known = people.filter((p) => data.people.some((x) => x.id === p));
   if (known.length !== people.length) return json({ error: 'Unknown person.' }, 400);
 
-  const prep = prepare(index, question, { people: known, from, to }, depth);
+  const prep = prepare(index, question, { people: known, from, to, criterion: data.kpi.criteria.some((c) => c.id === criterion) ? criterion : undefined }, depth);
   if (prep.done) return json({ fallback: true }); // Numbers and refusals never need the model.
 
   const evidence = prep.hits.map(({ chunk: c }, i) => `[${i + 1}] ${c.name}, ${niceDate(c.date)}, ${c.label}: ${c.text}`).join('\n');

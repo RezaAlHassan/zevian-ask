@@ -3,6 +3,7 @@ import ThoughtLine from '../reactbits/ThoughtLine.jsx';
 import SourceStack from '../reactbits/SourceStack.jsx';
 import { niceDate } from '../rag/text.js';
 import { rangeText } from './engine.js';
+import Targets from './Targets.jsx';
 import Face, { faceColor, initials } from './Face.jsx';
 
 const rise = (i = 0) => ({ initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.35, delay: 0.12 + i * 0.07, ease: [0.23, 1, 0.32, 1] } });
@@ -47,6 +48,7 @@ export default function Turn({ index, turn, ideas, onAsk }) {
       {a ? (
         <div className="answer">
           <motion.p className="lead" {...rise()}>{a.kind === 'written' ? <Written text={a.text} sources={a.sources} /> : a.text || heading(a)}</motion.p>
+          {a.groups?.map((g, i) => <motion.div key={g.measure} {...rise(i + 1)}><Targets group={g} /></motion.div>)}
           {a.quotes ? (
             <ul className="quotes">
               {a.quotes.map((q, i) => {

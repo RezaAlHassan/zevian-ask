@@ -7,10 +7,12 @@ import RubberSegment from '../reactbits/RubberSegment.jsx';
 import Turn from './Turn.jsx';
 import Reports from './Reports.jsx';
 import ReportSheet from './ReportSheet.jsx';
-import { DEPTHS, followUps, loadIndex, periods, think } from './engine.js';
+import { DEPTHS, followUps, loadIndex, periods, SAMPLE_TARGET, think } from './engine.js';
 
-const IDEAS = ['Did anyone promise the wrong refund period?', "Why is Daniel's score dropping?", 'Who has the highest average score?', 'Who missed callbacks?'];
+const IDEAS = ['Did anyone promise the wrong refund period?', "Why is Daniel's score dropping?", SAMPLE_TARGET, 'Who missed callbacks?'];
 const COMMANDS = [
+  { key: 'target', name: '/target', description: SAMPLE_TARGET, send: SAMPLE_TARGET },
+  { key: 'behind', name: '/behind', description: 'Who is behind target?', send: 'Who is behind target?' },
   { key: 'best', name: '/best', description: 'Who has the highest average score?', send: 'Who has the highest average score?' },
   { key: 'improved', name: '/improved', description: 'Who improved the most?', send: 'Who improved the most?' },
   { key: 'slipping', name: '/slipping', description: 'Who is slipping?', send: 'Who is slipping?' },

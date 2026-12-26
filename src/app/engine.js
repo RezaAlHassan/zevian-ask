@@ -2,7 +2,9 @@
 import { buildIndex } from '../rag/retrieve.js';
 import { prepare, quoteAnswer, MIN_SUPPORT } from '../rag/answer.js';
 import { niceDate } from '../rag/text.js';
+import { MEASURES, targetSection, targetTurn } from '../rag/targets.js';
 
+export const SAMPLE_TARGET = 'Each rep should close 75 calls a week';
 export const DEPTHS = { 'Quick read': { read: 3, quotes: 2 }, 'Standard read': { read: 6, quotes: 3 }, 'Deep read': { read: 10, quotes: 6 } };
 
 export async function loadIndex() {
@@ -41,9 +43,23 @@ async function write(question, scope, depth) {
   } catch { return null; }
 }
 
+// Targets stay in this visitor's browser.
+const KEY = 'zevian-ask-targets';
+let targets = [];
+try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(kept)) targets = kept.filter((t) => MEASURES[t?.measure] && t.value > 0); } catch { /* Storage is blocked: targets last until the page closes. */ }
+function keep(next) {
+  targets = next;
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* Same as above. */ }
+}
+
 export function think(index, question, period, effort) {
+  const target = targetTurn(index, question, { people: [], from: period.from, to: period.to }, targets);
+  if (target) {
+    keep(target.targets);
+    return { steps: target.steps, settled: target.settled, answer: Promise.resolve(target.answer) };
+  }
   const { read, quotes } = DEPTHS[effort] ?? DEPTHS['Standard read'];
-  const scope = { people: [], from: period.from, to: period.to };
+  const scope = { people: [], from: period.from, to: period.to, criterion: targetSection(question, targets) };
   const prep = prepare(index, question, scope, read);
   const inScope = (x) => prep.scope.people.includes(x.person) && x.date >= prep.scope.from && x.date <= prep.scope.to;
   const reports = index.data.reports.filter(inScope).length;
@@ -76,6 +92,11 @@ export function think(index, question, period, effort) {
 }
 
 export function followUps(index, question, turn) {
+  if (turn.answer.kind === 'targets') {
+    const behind = turn.answer.groups.flatMap((g) => g.rows).find((r) => r.met === false);
+    if (!targets.length) return [SAMPLE_TARGET];
+    return [behind && `Why is ${behind.name.split(' ')[0]} behind target?`, 'Who is behind target?', 'Remove all targets'].filter((q) => q && q !== question).slice(0, 3);
+  }
   const person = turn.answer.cited?.[0] && index.data.reports.find((r) => r.id === turn.answer.cited[0]).person;
   const first = person && index.names[person].split(' ')[0];
   const pool = [first && `How is ${first} doing?`, 'Who improved the most?', 'Did anyone promise the wrong refund period?', 'How did the team handle the phone outage?'];

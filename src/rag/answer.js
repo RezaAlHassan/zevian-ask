@@ -3,8 +3,8 @@ import { resolveScope, search } from './retrieve.js';
 import { content, terms, sentences, niceDate } from './text.js';
 
 export const MIN_SUPPORT = 0.72;
-const DOWN = /^(drop\w*|slip\w*|declin\w*|fall\w*|fell|down|worse|struggl\w*|low|lower|lowest)$/;
-const META = new RegExp(DOWN.source.slice(0, -2) + '|doing|going|getting|happen\\w*|summar\\w*|update|progress|latest|recent|recently|scores?|scoring|perform\\w*|improv\\w*|better|up|high|higher|june|july|\\d+)$');
+const DOWN = /^(behind|drop\w*|slip\w*|declin\w*|fall\w*|fell|down|worse|struggl\w*|low|lower|lowest)$/;
+const META = new RegExp(DOWN.source.slice(0, -2) + '|targets?|doing|going|getting|happen\\w*|summar\\w*|update|progress|latest|recent|recently|scores?|scoring|perform\\w*|improv\\w*|better|up|high|higher|june|july|\\d+)$');
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const one = (n) => n.toFixed(1);
 
@@ -83,7 +83,7 @@ export function prepare(index, question, chosen, depth = 6) {
   if (scope.named.length && topic.every((w) => META.test(w))) {
     const list = summarise(index, scope);
     const falling = topic.some((w) => DOWN.test(w));
-    const mine = index.chunks.filter((c) => list.some((p) => p.id === c.person) && c.date >= scope.from && c.date <= scope.to);
+    const mine = index.chunks.filter((c) => list.some((p) => p.id === c.person) && c.date >= scope.from && c.date <= scope.to && (!chosen.criterion || c.criterion === chosen.criterion));
     mine.sort((x, y) => (falling ? x.score - y.score : y.date.localeCompare(x.date) || y.score - x.score));
     const hits = mine.slice(0, depth).map((chunk) => ({ chunk, keyword: 0, vector: 0, fused: 0, strength: 1, rule: falling ? 'Lowest section scores' : 'Newest report' }));
     return { scope, hits, support: 1, lead: list.map((p) => trend(p, (text) => text)).join(' ') };
