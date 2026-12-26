@@ -1,6 +1,13 @@
 import { niceDate } from '../rag/text.js';
 import { profile as figuresText } from '../rag/figures.js';
 
+export const Records = ({ list, who }) => (
+  <details>
+    <summary>See the records</summary>
+    <ul>{list.map((c) => <li key={c.id}><a href={`#record-${c.id}`}><span className="soft">{who ? `${c.name}, ` : ''}{niceDate(c.date)}, {c.label}, {c.contact}</span><br />{c.text}</a></li>)}</ul>
+  </details>
+);
+
 // Each strength is measured by the records that show it and the weeks they fall in.
 export default function Profile({ index, profile: p }) {
   const { days, weeks } = index.data;
@@ -15,10 +22,7 @@ export default function Profile({ index, profile: p }) {
               <h3>{s.title}</h3>
               <span className="ticks" aria-hidden="true">{s.weeks.map((on, i) => <i key={weeks[i]} data-on={on || undefined} title={niceDate(weeks[i])} />)}</span>
               <p className="soft">{s.records.length} records in {s.count} of {weeks.length} weeks</p>
-              <details>
-                <summary>See the records</summary>
-                <ul>{s.records.map((c) => <li key={c.id}><a href={`#record-${c.id}`}><span className="soft">{niceDate(c.date)}, {c.label}, {c.contact}</span><br />{c.text}</a></li>)}</ul>
-              </details>
+              <Records list={s.records} />
             </li>
           ))}
         </ul>

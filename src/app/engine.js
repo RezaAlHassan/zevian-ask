@@ -10,8 +10,8 @@ export const DEPTHS = { 'Quick read': { read: 3, quotes: 2 }, 'Standard read': {
 
 export async function loadIndex() {
   const load = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
-  const [data, vectors, profiles] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json'), load('./data/profiles.json')]);
-  return { ...buildIndex(data, vectors), profiles };
+  const [data, vectors, profiles, digest] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json'), load('./data/profiles.json'), load('./data/digest.json')]);
+  return { ...buildIndex(data, vectors), profiles, digest };
 }
 
 export const rangeText = (s) => (s.from === s.to ? niceDate(s.from) : `${niceDate(s.from)} to ${niceDate(s.to)}`);

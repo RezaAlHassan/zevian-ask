@@ -1,0 +1,11 @@
+{
+ "week": "2026-07-10",
+ "changed": [
+  { "title": "Late deliveries brought calls after the courier change", "records": ["priya-2026-07-02-1", "priya-2026-07-07-1", "maya-2026-07-08-1", "maya-2026-07-09-1", "omar-2026-07-08-1"] },
+  { "title": "Daniel Osei and Hana Sato worked through disputed charges together", "records": ["daniel-2026-07-07-1", "hana-2026-07-08-1"] }
+ ],
+ "stuck": [
+  { "title": "Call back reminders in HubSpot are agreed, with no record that they are set up", "records": ["daniel-2026-06-26-1", "daniel-2026-07-08-1"] },
+  { "title": "Callers still find the phone menu confusing", "records": ["liam-2026-07-07-1", "liam-2026-07-09-1"] }
+ ]
+}

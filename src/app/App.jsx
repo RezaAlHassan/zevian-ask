@@ -6,6 +6,7 @@ import PromptBar from '../reactbits/PromptBar.jsx';
 import RubberSegment from '../reactbits/RubberSegment.jsx';
 import Turn from './Turn.jsx';
 import Activity from './Activity.jsx';
+import Digest from './Digest.jsx';
 import Tools from './Tools.jsx';
 import WeekSheet from './WeekSheet.jsx';
 import { DEPTHS, followUps, hasTargets, loadIndex, periods, SAMPLE_TARGET, think } from './engine.js';
@@ -23,7 +24,7 @@ const SET_TARGET = { key: 'target', name: '/target', description: SAMPLE_TARGET,
 const BEHIND = { key: 'behind', name: '/behind', description: 'Who is behind target?', send: 'Who is behind target?' };
 const COLORS = ['#1e3fd8', '#f6f8ff', '#a5b8ff', '#4a63f0'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const VIEWS = ['ask', 'activity', 'tools'];
+const VIEWS = ['ask', 'digest', 'activity', 'tools'];
 const viewInHash = () => VIEWS.find((v) => location.hash === `#${v}`);
 // #person-<id>, #record-<id> and #week-<person>-<friday> open the side sheet.
 const sheetInHash = () => (/^#(record|week|person)-/.test(location.hash) ? location.hash.slice(1) : null);
@@ -101,7 +102,7 @@ export default function App() {
 
         <header className="top">
           <button type="button" className="brand" onClick={reset} aria-label="Zevian Ask, start again"><picture><source media="(max-width: 600px)" srcSet="./logo-mark.png" width="34" height="36" /><img src="./logo-full.png" alt="" width="113" height="48" /></picture></button>
-          <RubberSegment aria-label="View" items={[{ value: 'ask', label: 'Ask' }, { value: 'activity', label: 'Activity' }, { value: 'tools', label: 'Tools' }]} value={view} onChange={(v) => { location.hash = v; }} radius={14} />
+          <RubberSegment aria-label="View" items={[{ value: 'ask', label: 'Ask' }, { value: 'digest', label: 'Digest' }, { value: 'activity', label: 'Activity' }, { value: 'tools', label: 'Tools' }]} value={view} onChange={(v) => { location.hash = v; }} radius={14} />
           {chatting && view === 'ask' ? <button type="button" className="quiet" onClick={reset} aria-label="New chat">New<span> chat</span></button> : <span className="quiet-space" />}
         </header>
 
@@ -134,6 +135,7 @@ export default function App() {
           </div>
         </main>
 
+        {view === 'digest' && index ? <Digest index={index} tools={tools ?? index.data.tools.map((t) => t.id)} /> : null}
         {view === 'activity' && index ? <Activity index={index} /> : null}
         {view === 'tools' && index ? <Tools index={index} on={tools ?? index.data.tools.map((t) => t.id)} onChange={setTools} /> : null}
         {index ? <WeekSheet index={index} tools={tools ?? index.data.tools.map((t) => t.id)} open={open} onClose={() => { location.hash = view; }} /> : null}
