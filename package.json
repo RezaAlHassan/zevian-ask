@@ -1,0 +1,1 @@
+{"type":"module","name":"zevian-ask","private":true,"scripts":{"start":"python3 -m http.server 8080 -d public","test":"node --test"}}
