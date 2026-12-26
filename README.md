@@ -8,7 +8,7 @@ This is a standalone rebuild for showcase. It shares no code, database or custom
 
 1. **Scope.** The chosen people and dates are a hard filter. Names and dates in the question can narrow it further.
 2. **Numbers.** Questions about scores and trends are calculated from the data with fixed rules.
-3. **Targets.** Type a target as a sentence, such as "Each rep should close 75 calls a week". It is saved in the visitor's browser. Fixed rules read the figures from the report text and compare them. Calls, call backs and scores are supported, and a missing figure is shown as missing.
+3. **Targets (optional).** Everything else works without one. Type a target as a sentence, such as "Each rep should close 75 calls a week". It is saved in the visitor's browser. Fixed rules read the figures from the report text and compare them. Calls, call backs and scores are supported, and a missing figure is shown as missing.
 4. **Coverage check.** The question continues when the reports cover at least 72% of its topic words, or when two topic words share a section. Otherwise it is declined.
 5. **Search.** Keyword search (BM25) and word vector search run together. Their rankings are combined and weak matches are cut.
 6. **Answer.** On Cloudflare, a model writes an answer from the retrieved sections and must cite them. An answer with a missing or invented source is discarded. Without a model, the page quotes the best sections word for word.

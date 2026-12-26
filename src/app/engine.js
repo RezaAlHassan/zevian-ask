@@ -46,6 +46,7 @@ async function write(question, scope, depth) {
 // Targets stay in this visitor's browser.
 const KEY = 'zevian-ask-targets';
 let targets = [];
+export const hasTargets = () => targets.length > 0;
 try { const kept = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(kept)) targets = kept.filter((t) => MEASURES[t?.measure] && t.value > 0); } catch { /* Storage is blocked: targets last until the page closes. */ }
 function keep(next) {
   targets = next;

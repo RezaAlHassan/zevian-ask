@@ -7,17 +7,18 @@ import RubberSegment from '../reactbits/RubberSegment.jsx';
 import Turn from './Turn.jsx';
 import Reports from './Reports.jsx';
 import ReportSheet from './ReportSheet.jsx';
-import { DEPTHS, followUps, loadIndex, periods, SAMPLE_TARGET, think } from './engine.js';
+import { DEPTHS, followUps, hasTargets, loadIndex, periods, SAMPLE_TARGET, think } from './engine.js';
 
-const IDEAS = ['Did anyone promise the wrong refund period?', "Why is Daniel's score dropping?", SAMPLE_TARGET, 'Who missed callbacks?'];
+const IDEAS = ['Did anyone promise the wrong refund period?', "Why is Daniel's score dropping?", 'Who has the highest average score?', 'Who missed callbacks?'];
 const COMMANDS = [
-  { key: 'target', name: '/target', description: SAMPLE_TARGET, send: SAMPLE_TARGET },
-  { key: 'behind', name: '/behind', description: 'Who is behind target?', send: 'Who is behind target?' },
   { key: 'best', name: '/best', description: 'Who has the highest average score?', send: 'Who has the highest average score?' },
   { key: 'improved', name: '/improved', description: 'Who improved the most?', send: 'Who improved the most?' },
   { key: 'slipping', name: '/slipping', description: 'Who is slipping?', send: 'Who is slipping?' },
   { key: 'missing', name: '/missing', description: 'Who did not submit a report?', send: 'Who did not submit a report?' },
 ];
+// Targets are optional: the question about them appears once one is saved.
+const SET_TARGET = { key: 'target', name: '/target', description: SAMPLE_TARGET, send: SAMPLE_TARGET };
+const BEHIND = { key: 'behind', name: '/behind', description: 'Who is behind target?', send: 'Who is behind target?' };
 const COLORS = ['#1e3fd8', '#f6f8ff', '#a5b8ff', '#4a63f0'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const reportInHash = () => (location.hash.startsWith('#report-') ? location.hash.slice(8) : null);
@@ -47,6 +48,8 @@ export default function App() {
 
   const period = useMemo(() => (index ? periods(index) : []), [index]);
   const people = useMemo(() => index?.data.people.map((p) => ({ key: p.id, name: p.name, description: p.title, icon: UserIcon })) ?? [], [index]);
+  const targeted = hasTargets();
+  const commands = useMemo(() => [...COMMANDS, SET_TARGET, ...(targeted ? [BEHIND] : [])], [targeted]);
   const chatting = turns.length > 0;
   const patch = (id, change) => setTurns((list) => list.map((t) => (t.id === id ? { ...t, ...change } : t)));
 
@@ -121,7 +124,7 @@ export default function App() {
               <PromptBar
                 placeholder={chatting ? 'Ask a follow up' : 'Ask about your team'}
                 inputLabel="Your question" plusLabel="Choose a person" modelLabel="Choose weeks" effortLabel="Choose how much to read"
-                sources={people} commands={COMMANDS} models={period} efforts={Object.keys(DEPTHS)} defaultEffort="Standard read"
+                sources={people} commands={commands} models={period} efforts={Object.keys(DEPTHS)} defaultEffort="Standard read"
                 busy={busy} onSend={ask} onStop={stop} width={720} sparkColor="#4f6dff" autoFocus={matchMedia('(pointer: fine)').matches} />
             ) : failed ? null : <div className="bar-wait" role="status">Loading the reports</div>}
             {!chatting && index ? <div className="ideas">{IDEAS.map((q) => <button type="button" key={q} onClick={() => ask(q)}>{q}</button>)}</div> : null}
