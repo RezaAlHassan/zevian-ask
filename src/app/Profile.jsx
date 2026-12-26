@@ -1,10 +1,11 @@
 import { niceDate } from '../rag/text.js';
 import { profile as figuresText } from '../rag/figures.js';
+import { withLogos } from './ToolLogo.jsx';
 
 export const Records = ({ list, who }) => (
   <details>
     <summary>See the records</summary>
-    <ul>{list.map((c) => <li key={c.id}><a href={`#record-${c.id}`}><span className="soft">{who ? `${c.name}, ` : ''}{niceDate(c.date)}, {c.label}, {c.contact}</span><br />{c.text}</a></li>)}</ul>
+    <ul>{list.map((c) => <li key={c.id}><a href={`#record-${c.id}`}><span className="soft">{who ? `${c.name}, ` : ''}{niceDate(c.date)}, {withLogos(c.label)}, {c.contact}</span><br />{c.text}</a></li>)}</ul>
   </details>
 );
 

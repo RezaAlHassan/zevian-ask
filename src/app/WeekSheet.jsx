@@ -6,6 +6,7 @@ import { weekStart } from '../rag/retrieve.js';
 import { total } from '../rag/figures.js';
 import { loadProfile } from './engine.js';
 import Face from './Face.jsx';
+import { withLogos } from './ToolLogo.jsx';
 import Profile from './Profile.jsx';
 
 // open is "person-<id>", "record-<id>" or "week-<person>-<friday>". A record opens its week, with the record first.
@@ -25,7 +26,7 @@ const Item = ({ c, chosen }) => (
   <section data-cited={chosen || undefined}>
     <div className="section-head"><h3>{c.contact}</h3><span className="soft">{niceDate(c.date)}</span></div>
     <p>{c.text}</p>
-    <p className="soft">{c.label}</p>
+    <p className="soft">{withLogos(c.label)}</p>
   </section>
 );
 

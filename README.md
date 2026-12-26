@@ -53,4 +53,4 @@ The word vectors compare single words, so an unusual phrase can be declined or m
 
 `src/rag` holds the search and answer code, shared by the browser and the server. `src/app` holds the screens. `src/reactbits` holds the interface components. `src/worker.js` calls the model. `scripts/activity.source.mjs` holds the sample activity; run `node scripts/build-data.mjs` after editing them.
 
-Word vectors: [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT), cut to about 14,000 words and 8 bits. Interface components: [React Bits](https://reactbits.dev) by David Haz (MIT with Commons Clause, see `src/reactbits/LICENSE.md`). `PromptBar` has small changes for this app. Font: Geist (SIL Open Font License).
+Word vectors: [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT), cut to about 14,000 words and 8 bits. Interface components: [React Bits](https://reactbits.dev) by David Haz (MIT with Commons Clause, see `src/reactbits/LICENSE.md`). `PromptBar` has small changes for this app. Tool logos belong to HubSpot and Google and only name the connected tools. Font: Geist (SIL Open Font License).

@@ -1,8 +1,5 @@
-import { HugeiconsIcon } from '@hugeicons/react';
-import { Calendar03Icon, CallIcon, Mail01Icon } from '@hugeicons/core-free-icons';
 import Face from './Face.jsx';
-
-const ICONS = { hubspot: CallIcon, gmail: Mail01Icon, calendar: Calendar03Icon };
+import { ToolLogo } from './ToolLogo.jsx';
 
 export default function Tools({ index, on, onChange }) {
   const { tools, people, records, days } = index.data;
@@ -15,7 +12,7 @@ export default function Tools({ index, on, onChange }) {
         const count = records.filter((r) => r.tool === t.id).length, active = on.includes(t.id);
         return (
           <section className="tool" key={t.id} aria-label={t.name}>
-            <span className="tool-icon"><HugeiconsIcon icon={ICONS[t.id]} size={22} strokeWidth={1.8} /></span>
+            <span className="tool-icon" aria-hidden="true"><ToolLogo name={t.name} /></span>
             <div><h2>{t.name}</h2><p className="soft">{t.saves}</p></div>
             <button type="button" className="switch" role="switch" aria-checked={active} aria-label={`Use ${t.name} in answers`} onClick={() => onChange(tools.map((x) => x.id).filter((id) => (id === t.id ? !active : on.includes(id))))} />
             <div className="tool-more">
