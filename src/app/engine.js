@@ -61,7 +61,7 @@ export async function loadProfile(index, person, tools) {
   const all = tools.length === index.data.tools.length;
   if (all && live && !written.has(person)) {
     try {
-      const res = await fetch(`/api/profile?person=${person}`, { signal: AbortSignal.timeout(12000) });
+      const res = await fetch(`/api/profile?person=${person}`, { signal: AbortSignal.timeout(20000) });
       const out = res.ok ? await res.json() : null;
       if (out?.draft) written.set(person, checkProfile(index, person, out.draft));
     } catch { /* The saved profile is shown instead. */ }

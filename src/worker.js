@@ -6,7 +6,7 @@ import vectors from '../public/data/vectors.json' with { type: 'json' };
 import { buildIndex } from './rag/retrieve.js';
 import { prepare } from './rag/answer.js';
 import { profile } from './rag/figures.js';
-import { checkProfile, PROFILE_RULES, readDraft } from './rag/profile.js';
+import { applyCheck, CHECK_RULES, checkProfile, claimsOf, PROFILE_RULES, readDraft } from './rag/profile.js';
 import { niceDate, numbersIn } from './rag/text.js';
 
 const index = buildIndex(data, vectors);
@@ -67,9 +67,13 @@ async function profileReply(request, env) {
   if (!profiles.has(person.id)) {
     if (await limited(request, env)) return json({ error: 'Too many questions. Wait a minute.' }, 429);
     const records = index.chunks.filter((c) => c.person === person.id).sort((a, b) => a.date.localeCompare(b.date));
-    const { model, raw } = await write(env, `Agent: ${person.name}, ${person.title}.\n\nActivity records:\n${evidenceOf(records)}`, PROFILE_RULES);
-    const draft = raw && readDraft(raw, records);
-    if (!checkProfile(index, person.id, draft)) return json({ fallback: true });
+    const about = `Agent: ${person.name}, ${person.title}.\n\nActivity records:\n${evidenceOf(records)}`;
+    const { model, raw } = await write(env, about, PROFILE_RULES);
+    const first = raw && readDraft(raw, records);
+    if (!checkProfile(index, person.id, first)) return json({ fallback: true });
+    const second = await write(env, `${about}\n\n${claimsOf(first)}`, CHECK_RULES);
+    const draft = second.raw && applyCheck(first, second.raw, records);
+    if (!checkProfile(index, person.id, draft)?.strengths.length) return json({ fallback: true });
     profiles.set(person.id, { model, draft });
   }
   return json(profiles.get(person.id));

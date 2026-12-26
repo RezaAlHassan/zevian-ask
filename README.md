@@ -20,7 +20,7 @@ The prompt bar holds the controls: **+** adds a person, the week menu sets the p
 
 ## Profiles
 
-Open a person in Activity, or ask "What are Priya's strengths?". A profile has a short summary and up to three strengths. The hosted model proposes them at `/api/profile?person=<id>`. Code in `src/rag/profile.js` keeps only strengths with at least 2 real records from that person, counts the records and weeks, and refuses scores and unknown numbers. Without a model, the page shows the sample profiles written in `public/data/profiles.json`.
+Open a person in Activity, or ask "What are Priya's strengths?". A profile has a short summary and up to three strengths. The hosted model proposes them at `/api/profile?person=<id>`. The model then reads every record again to test each claim, and records that speak against a strength can remove it. Code in `src/rag/profile.js` keeps only strengths with at least 2 real records from that person, counts the records and weeks, and refuses scores and unknown numbers. Without a model, the page shows the sample profiles written in `public/data/profiles.json`.
 
 ## Monday digest
 
