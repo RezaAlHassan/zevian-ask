@@ -37,7 +37,7 @@ export default function Turn({ index, turn, ideas, onAsk }) {
   const { answer: a, prep } = turn;
   const stack = a && a.kind !== 'quotes' ? [...new Set(a.cited)].map((id) => {
     const c = index.chunks.find((x) => x.id === id);
-    return { publisher: c.name, title: withLogos(`${c.label}, ${niceDate(c.date)}`), href: `#record-${id}`, excerpt: c.text, color: faceColor(c.person), icon: <span className="face-text">{initials(c.name)}</span> };
+    return { publisher: c.name, title: <span>{withLogos(`${c.label}, ${niceDate(c.date)}`)}</span>, href: `#record-${id}`, excerpt: c.text, color: faceColor(c.person), icon: <span className="face-text">{initials(c.name)}</span> };
   }) : [];
   const ranked = prep && !prep.done && !prep.hits[0]?.rule ? prep.hits : [];
 
