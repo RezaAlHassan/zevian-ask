@@ -92,6 +92,7 @@ test('server: falls back without a model or allowance, rejects invented sources'
   const [, ok] = await call(good);
   assert.equal(ok.kind, 'written'); assert.equal(ok.sources[0].n, 1);
   assert.ok(!sent.includes('Password reset')); // Only retrieved records are sent.
+  reply('Told 30 days [1]. A total [Calculated figures].'); assert.equal((await call(good))[1].text, 'Told 30 days [1]. A total.');
   reply('Something with no source.'); assert.deepEqual((await call(good))[1], { fallback: true });
   reply('Invented source [99].'); assert.deepEqual((await call(good))[1], { fallback: true });
   reply('Daniel told 4567 callers 30 days [1].'); assert.deepEqual((await call(good))[1], { fallback: true }); // 4567 is invented.

@@ -46,7 +46,7 @@ async function write(env, prompt) {
         chat_template_kwargs: { enable_thinking: false }, // Thinking uses up the free daily allowance.
       }, { signal: AbortSignal.timeout(wait) });
       const text = out?.choices?.[0]?.message?.content?.trim();
-      if (text) return text;
+      if (text) return text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, ''); // Drops labels such as [Calculated figures].
       console.error(`${model} sent no text`);
     } catch (error) { console.error(`${model} failed:`, error.message); }
   }
