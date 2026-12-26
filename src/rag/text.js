@@ -11,6 +11,8 @@ export function stem(w) {
   if (w.length > 4) w = w.replace(/([a-z]{3})(ing|ed)$/, '$1').replace(/([b-df-hj-km-np-rtv-z])\1$/, '$1');
   return w.replace(/e$/, '');
 }
+// Numbers in a text, without source marks such as [2].
+export const numbersIn = (t) => t.replace(/\[[\d,\s]+\]/g, ' ').match(/\d+(?:\.\d+)?/g) ?? [];
 export const content = (t) => words(t).filter((w) => !STOP.has(w));
 export const terms = (t) => content(t).map(stem);
 export const sentences = (t) => t.match(/[^.!?]+[.!?]+["”]?(?:\s|$)/g)?.map((s) => s.trim()) ?? [t];

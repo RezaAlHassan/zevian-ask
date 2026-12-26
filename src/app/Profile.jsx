@@ -1,0 +1,30 @@
+import { niceDate } from '../rag/text.js';
+import { profile as figuresText } from '../rag/figures.js';
+
+// Each strength is measured by the records that show it and the weeks they fall in.
+export default function Profile({ index, profile: p }) {
+  const { days, weeks } = index.data;
+  const figures = figuresText(index, { people: [p.person], from: days[0].date, to: weeks.at(-1) }, p.person);
+  return (
+    <section className="profile" aria-label={`Profile of ${p.name}`}>
+      {p.summary ? <p>{p.summary}</p> : <p>Some tools are off, so this profile shows only what the others hold.</p>}
+      {p.strengths.length ? (
+        <ul className="strengths">
+          {p.strengths.map((s) => (
+            <li key={s.title}>
+              <h3>{s.title}</h3>
+              <span className="ticks" aria-hidden="true">{s.weeks.map((on, i) => <i key={weeks[i]} data-on={on || undefined} title={niceDate(weeks[i])} />)}</span>
+              <p className="soft">{s.records.length} records in {s.count} of {weeks.length} weeks</p>
+              <details>
+                <summary>See the records</summary>
+                <ul>{s.records.map((c) => <li key={c.id}><a href={`#record-${c.id}`}><span className="soft">{niceDate(c.date)}, {c.label}, {c.contact}</span><br />{c.text}</a></li>)}</ul>
+              </details>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="soft">There are too few records to name a strength yet.</p>}
+      <p className="soft">{figures}</p>
+      <p className="soft">Built from {p.read} records. {p.strengths.length === 1 ? 'Only one strength has enough records so far. ' : ''}A strength needs at least 2 records.</p>
+    </section>
+  );
+}

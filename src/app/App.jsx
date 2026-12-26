@@ -16,6 +16,7 @@ const COMMANDS = [
   ['improved', 'Who improved the most?'],
   ['slipping', 'Who is slipping?'],
   ['callbacks', 'Who missed call backs?'],
+  ['strengths', "What are Priya's strengths?"],
 ].map(([key, send]) => ({ key, name: `/${key}`, description: send, send }));
 // Targets are optional: the question about them appears once one is saved.
 const SET_TARGET = { key: 'target', name: '/target', description: SAMPLE_TARGET, send: SAMPLE_TARGET };
@@ -24,8 +25,8 @@ const COLORS = ['#1e3fd8', '#f6f8ff', '#a5b8ff', '#4a63f0'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const VIEWS = ['ask', 'activity', 'tools'];
 const viewInHash = () => VIEWS.find((v) => location.hash === `#${v}`);
-// #record-<id> and #week-<person>-<friday> open the side sheet.
-const sheetInHash = () => (/^#(record|week)-/.test(location.hash) ? location.hash.slice(1) : null);
+// #person-<id>, #record-<id> and #week-<person>-<friday> open the side sheet.
+const sheetInHash = () => (/^#(record|week|person)-/.test(location.hash) ? location.hash.slice(1) : null);
 
 export default function App() {
   const [index, setIndex] = useState(null);
@@ -35,6 +36,8 @@ export default function App() {
   const [tools, setTools] = useState(null); // null: every tool is on.
   const [turns, setTurns] = useState([]);
   const [busy, setBusy] = useState(false);
+  const shown = useRef(false); // The prompt bar measures itself, so it waits until Ask is first on screen.
+  if (view === 'ask') shown.current = true;
   const run = useRef(0);
   const last = useRef(null);
   const reduce = useReducedMotion();
@@ -119,7 +122,7 @@ export default function App() {
           )}
           <div className="composer">
             {failed ? <p role="alert">The activity could not be loaded. Refresh the page to try again.</p> : null}
-            {index ? (
+            {index && shown.current ? (
               <PromptBar
                 placeholder={chatting ? 'Ask a follow up' : 'Ask about your team'}
                 inputLabel="Your question" plusLabel="Choose a person" modelLabel="Choose weeks" effortLabel="Choose how much to read"
@@ -133,7 +136,7 @@ export default function App() {
 
         {view === 'activity' && index ? <Activity index={index} /> : null}
         {view === 'tools' && index ? <Tools index={index} on={tools ?? index.data.tools.map((t) => t.id)} onChange={setTools} /> : null}
-        {index ? <WeekSheet index={index} open={open} onClose={() => { location.hash = view; }} /> : null}
+        {index ? <WeekSheet index={index} tools={tools ?? index.data.tools.map((t) => t.id)} open={open} onClose={() => { location.hash = view; }} /> : null}
       </div>
     </MotionConfig>
   );

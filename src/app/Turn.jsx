@@ -3,6 +3,7 @@ import ThoughtLine from '../reactbits/ThoughtLine.jsx';
 import SourceStack from '../reactbits/SourceStack.jsx';
 import { niceDate } from '../rag/text.js';
 import { rangeText } from './engine.js';
+import Profile from './Profile.jsx';
 import Figures from './Figures.jsx';
 import Face, { faceColor, initials } from './Face.jsx';
 
@@ -45,7 +46,8 @@ export default function Turn({ index, turn, ideas, onAsk }) {
       <ThoughtLine label="Checking the tools" doneLabel={turn.settled} steps={turn.steps} working={turn.working} showTimer={false} color="#f5f5f5" glyphColor="#8ea2ff" fontSize={16} />
       {a ? (
         <div className="answer">
-          <motion.p className="lead" {...rise()}>{a.kind === 'written' ? <Written text={a.text} sources={a.sources} /> : a.text || heading(a)}</motion.p>
+          {a.profile ? <motion.div {...rise()}><Profile index={index} profile={a.profile} /></motion.div> : null}
+          {a.profile ? null : <motion.p className="lead" {...rise()}>{a.kind === 'written' ? <Written text={a.text} sources={a.sources} /> : a.text || heading(a)}</motion.p>}
           {a.groups?.map((g, i) => <motion.div key={g.measure} {...rise(i + 1)}><Figures group={g} /></motion.div>)}
           {a.quotes ? (
             <ul className="quotes">

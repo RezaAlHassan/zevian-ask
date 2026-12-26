@@ -1,14 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon } from '@hugeicons/core-free-icons';
 import { niceDate } from '../rag/text.js';
 import { weekStart } from '../rag/retrieve.js';
 import { total } from '../rag/figures.js';
+import { loadProfile } from './engine.js';
 import Face from './Face.jsx';
+import Profile from './Profile.jsx';
 
-// open is "record-<id>" or "week-<person>-<friday>". A record opens its week, with the record first.
+// open is "person-<id>", "record-<id>" or "week-<person>-<friday>". A record opens its week, with the record first.
 function read(index, open) {
   if (!open) return null;
+  const id = open.match(/^person-([a-z]+)$/)?.[1];
+  if (index.names[id]) return { who: id, profile: true };
   const record = open.startsWith('record-') ? index.chunks.find((c) => c.id === open.slice(7)) : null;
   const [, person, date] = open.match(/^week-([a-z]+)-(\d{4}-\d{2}-\d{2})$/) ?? [];
   const who = record?.person ?? person, friday = record ? index.data.weeks.find((w) => w >= record.date) : date;
@@ -25,7 +29,19 @@ const Item = ({ c, chosen }) => (
   </section>
 );
 
-export default function WeekSheet({ index, open, onClose }) {
+function ProfileSheet({ index, person, tools }) {
+  const [profile, setProfile] = useState(null);
+  const key = tools.join();
+  useEffect(() => {
+    let on = true;
+    setProfile(null);
+    loadProfile(index, person, tools).then((p) => { if (on) setProfile(p); });
+    return () => { on = false; };
+  }, [index, person, key]);
+  return profile ? <Profile index={index} profile={profile} /> : <p className="soft" role="status">Reading {index.names[person]}'s records</p>;
+}
+
+export default function WeekSheet({ index, tools, open, onClose }) {
   const ref = useRef(null);
   const week = read(index, open);
   const shown = Boolean(week);
@@ -40,9 +56,10 @@ export default function WeekSheet({ index, open, onClose }) {
         <div className="sheet-body">
           <div className="person">
             <Face id={week.who} name={index.names[week.who]} />
-            <div><h2>{index.names[week.who]}</h2><p className="soft">{niceDate(week.from)} to {niceDate(week.friday)}</p></div>
+            <div><h2>{index.names[week.who]}</h2><p className="soft">{week.profile ? index.data.people.find((p) => p.id === week.who).title : `${niceDate(week.from)} to ${niceDate(week.friday)}`}</p></div>
             <button type="button" className="icon" onClick={onClose} aria-label="Close activity"><HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={2} /></button>
           </div>
+          {week.profile ? <ProfileSheet index={index} person={week.who} tools={tools} /> : <a className="text-link" href={`#person-${week.who}`}>View profile</a>}
           {week.record ? <Item c={week.record} chosen /> : null}
           {week.sum ? (
             <dl className="stats">
@@ -51,9 +68,9 @@ export default function WeekSheet({ index, open, onClose }) {
               <div><dt>Call backs</dt><dd>{week.sum.made} of {week.sum.due}</dd></div>
             </dl>
           ) : null}
-          {week.list.length ? <h3>{week.record ? 'Also this week' : 'Saved from their tools'}</h3> : null}
-          {week.list.map((c) => <Item key={c.id} c={c} />)}
-          {!week.record && !week.list.length ? <p className="soft">No notes, emails or meetings were saved this week.</p> : null}
+          {week.list?.length ? <h3>{week.record ? 'Also this week' : 'Saved from their tools'}</h3> : null}
+          {week.list?.map((c) => <Item key={c.id} c={c} />)}
+          {!week.profile && !week.record && !week.list.length ? <p className="soft">No notes, emails or meetings were saved this week.</p> : null}
         </div>
       ) : null}
     </dialog>

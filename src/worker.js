@@ -1,4 +1,4 @@
-// Cloudflare Worker for /api/ask. Static files in public/ are served without it.
+// Cloudflare Worker for /api/ask and /api/profile. Static files in public/ are served without it.
 // Runs the same retrieval as the browser, then asks a model on Cloudflare Workers AI to write the answer from the retrieved records only.
 // The browser sends a question and a scope. It cannot send its own evidence or prompt.
 import data from '../public/data/activity.json' with { type: 'json' };
@@ -6,7 +6,8 @@ import vectors from '../public/data/vectors.json' with { type: 'json' };
 import { buildIndex } from './rag/retrieve.js';
 import { prepare } from './rag/answer.js';
 import { profile } from './rag/figures.js';
-import { niceDate } from './rag/text.js';
+import { checkProfile, PROFILE_RULES, readDraft } from './rag/profile.js';
+import { niceDate, numbersIn } from './rag/text.js';
 
 const index = buildIndex(data, vectors);
 // One search at startup, so the first visitor stays well inside the free plan's CPU limit.
@@ -32,32 +33,52 @@ const source = (c) => ({
   email: `Email summary. Agent: ${c.name}. Other side: ${c.contact}.`,
   meeting: `Meeting. Agent: ${c.name}. With: ${c.contact}.`,
 }[c.kind]);
-// Every number in an answer must appear in what the model was given.
-const numbersIn = (text) => text.replace(/\[[\d,\s]+\]/g, ' ').match(/\d+(?:\.\d+)?/g) ?? [];
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
-async function write(env, prompt) {
+async function write(env, prompt, rules = RULES) {
   for (const [model, wait] of MODELS) {
     try {
       const out = await env.AI.run(model, {
-        messages: [{ role: 'system', content: RULES }, { role: 'user', content: prompt }],
+        messages: [{ role: 'system', content: rules }, { role: 'user', content: prompt }],
         max_completion_tokens: 400, temperature: 0.2,
         chat_template_kwargs: { enable_thinking: false }, // Thinking uses up the free daily allowance.
       }, { signal: AbortSignal.timeout(wait) });
       const text = out?.choices?.[0]?.message?.content?.trim();
-      if (text) return { model, text: text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, '') }; // Drops labels such as [Calculated figures].
+      if (text) return { model, raw: text, text: text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, '') }; // Drops labels such as [Calculated figures].
       console.error(`${model} sent no text`);
     } catch (error) { console.error(`${model} failed:`, error.message); }
   }
   return { text: '' }; // Also reached when the daily allowance is used up. The browser then shows direct quotes.
 }
 
+// "this week" is spelled out, so the model does not have to work out any date.
+const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
+const evidenceOf = (list) => list.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
+const limited = async (request, env) => env.ASK_LIMIT && !(await env.ASK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' })).success;
+
+// A profile is written once and kept in memory, because the sample data does not change.
+const profiles = new Map();
+async function profileReply(request, env) {
+  if (request.method !== 'GET') return json({ error: 'Use GET.' }, 405);
+  const person = data.people.find((p) => p.id === new URL(request.url).searchParams.get('person'));
+  if (!person) return json({ error: 'Unknown person.' }, 400);
+  if (!env.AI) return json({ fallback: true });
+  if (!profiles.has(person.id)) {
+    if (await limited(request, env)) return json({ error: 'Too many questions. Wait a minute.' }, 429);
+    const records = index.chunks.filter((c) => c.person === person.id).sort((a, b) => a.date.localeCompare(b.date));
+    const { model, raw } = await write(env, `Agent: ${person.name}, ${person.title}.\n\nActivity records:\n${evidenceOf(records)}`, PROFILE_RULES);
+    const draft = raw && readDraft(raw, records);
+    if (!checkProfile(index, person.id, draft)) return json({ fallback: true });
+    profiles.set(person.id, { model, draft });
+  }
+  return json(profiles.get(person.id));
+}
+
 async function ask(request, env) {
   if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405);
   if (!env.AI) return json({ fallback: true });
-  const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
-  if (env.ASK_LIMIT && !(await env.ASK_LIMIT.limit({ key: visitor })).success) return json({ error: 'Too many questions. Wait a minute.' }, 429);
+  if (await limited(request, env)) return json({ error: 'Too many questions. Wait a minute.' }, 429);
 
   const body = await request.json().catch(() => null);
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
@@ -71,10 +92,8 @@ async function ask(request, env) {
   const prep = prepare(index, question, { people: known, from, to, topic: ['calls', 'callbacks'].includes(topic) ? topic : undefined, tools: on }, depth);
   if (prep.done) return json({ fallback: true }); // Numbers and refusals never need the model.
 
-  // Oldest first, with "this week" spelled out, so the model does not have to work out any date.
-  const hits = prep.hits.map((h) => h.chunk).sort((a, b) => a.date.localeCompare(b.date));
-  const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
-  const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
+  const hits = prep.hits.map((h) => h.chunk).sort((a, b) => a.date.localeCompare(b.date)); // Oldest first.
+  const evidence = evidenceOf(hits);
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
   // Questions about one person name no topic, so say what the records are and what to do with them.
   const rule = prep.hits[0].rule;
@@ -92,7 +111,9 @@ async function ask(request, env) {
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname === '/api/ask') return ask(request, env);
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api/ask') return ask(request, env);
+    if (pathname === '/api/profile') return profileReply(request, env);
     return env.ASSETS.fetch(request);
   },
 };

@@ -1,6 +1,7 @@
 // Connects the screens to the search code in src/rag.
-import { buildIndex, inside, weekStart } from '../rag/retrieve.js';
+import { buildIndex, inside, resolveScope, weekStart } from '../rag/retrieve.js';
 import { prepare, quoteAnswer, MIN_SUPPORT } from '../rag/answer.js';
+import { checkProfile, profileAsked } from '../rag/profile.js';
 import { niceDate } from '../rag/text.js';
 import { canTarget, targetTopic, targetTurn } from '../rag/targets.js';
 
@@ -9,8 +10,8 @@ export const DEPTHS = { 'Quick read': { read: 3, quotes: 2 }, 'Standard read': {
 
 export async function loadIndex() {
   const load = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
-  const [data, vectors] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json')]);
-  return buildIndex(data, vectors);
+  const [data, vectors, profiles] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json'), load('./data/profiles.json')]);
+  return { ...buildIndex(data, vectors), profiles };
 }
 
 export const rangeText = (s) => (s.from === s.to ? niceDate(s.from) : `${niceDate(s.from)} to ${niceDate(s.to)}`);
@@ -54,6 +55,20 @@ function keep(next) {
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* Same as above. */ }
 }
 
+// The hosted version asks the model for the profile. Otherwise the saved sample profile is used. Both pass the same checks.
+const written = new Map();
+export async function loadProfile(index, person, tools) {
+  const all = tools.length === index.data.tools.length;
+  if (all && live && !written.has(person)) {
+    try {
+      const res = await fetch(`/api/profile?person=${person}`, { signal: AbortSignal.timeout(12000) });
+      const out = res.ok ? await res.json() : null;
+      if (out?.draft) written.set(person, checkProfile(index, person, out.draft));
+    } catch { /* The saved profile is shown instead. */ }
+  }
+  return (all && written.get(person)) || checkProfile(index, person, index.profiles[person], tools);
+}
+
 const and = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
 
 export function think(index, question, period, effort, tools) {
@@ -62,6 +77,13 @@ export function think(index, question, period, effort, tools) {
   if (target) {
     keep(target.targets);
     return { steps: target.steps, settled: target.settled, answer: Promise.resolve(target.answer) };
+  }
+  const asked = resolveScope(index, question, chosen);
+  const person = profileAsked(question, asked.named);
+  if (person) {
+    const count = index.chunks.filter((c) => c.person === person && tools.includes(c.tool)).length;
+    return { steps: [`Opened every record from ${index.names[person]}`, 'Looked for work that repeats', 'Counted the records and weeks behind each strength'], settled: `Read ${count} records`,
+      answer: loadProfile(index, person, tools).then((profile) => ({ kind: 'profile', profile, cited: [] })) };
   }
   const { read, quotes } = DEPTHS[effort] ?? DEPTHS['Standard read'];
   const scope = { ...chosen, topic: targetTopic(question, targets) };
@@ -98,7 +120,7 @@ export function followUps(index, question, turn) {
     if (!targets.length) return [SAMPLE_TARGET];
     return [behind && `Why is ${behind.name.split(' ')[0]} behind target?`, 'Who is behind target?', 'Remove all targets'].filter((q) => q && q !== question).slice(0, 3);
   }
-  const person = index.chunks.find((c) => c.id === turn.answer.cited?.[0])?.person ?? turn.answer.groups?.[0]?.rows[0]?.person;
+  const person = turn.answer.profile?.person ?? index.chunks.find((c) => c.id === turn.answer.cited?.[0])?.person ?? turn.answer.groups?.[0]?.rows[0]?.person;
   const first = person && index.names[person].split(' ')[0];
   const pool = [first && `How is ${first} doing?`, 'Who improved the most?', 'Did anyone promise the wrong refund period?', 'How did the team handle the phone outage?'];
   return pool.filter((q) => q && q !== question).slice(0, 2);
