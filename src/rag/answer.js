@@ -67,13 +67,13 @@ function trend(p, say) {
 }
 
 // Steps 1 to 4. The server runs the same steps before it calls the model.
-export function prepare(index, question, chosen) {
+export function prepare(index, question, chosen, depth = 6) {
   const scope = resolveScope(index, question, chosen);
   if (scope.outside.length && !scope.people.length) {
     const who = scope.outside.map((p) => index.names[p]).join(' and ');
     return { scope, hits: [], support: 0, done: { kind: 'declined', text: `${who} is outside the scope you picked. Add them to the scope and ask again.`, cited: [] } };
   }
-  const { hits, support, together, pool } = search(index, question, scope);
+  const { hits, support, together, pool } = search(index, question, scope, depth);
   if (!pool) return { scope, hits, support, done: { kind: 'declined', text: 'There are no reports for these people and dates.', cited: [] } };
   const counted = numbers(index, question, scope);
   if (counted) return { scope, hits: [], support, done: counted };
@@ -85,7 +85,7 @@ export function prepare(index, question, chosen) {
     const falling = topic.some((w) => DOWN.test(w));
     const mine = index.chunks.filter((c) => list.some((p) => p.id === c.person) && c.date >= scope.from && c.date <= scope.to);
     mine.sort((x, y) => (falling ? x.score - y.score : y.date.localeCompare(x.date) || y.score - x.score));
-    const hits = mine.slice(0, 6).map((chunk) => ({ chunk, keyword: 0, vector: 0, fused: 0, strength: 1, rule: falling ? 'Lowest section scores' : 'Newest report' }));
+    const hits = mine.slice(0, depth).map((chunk) => ({ chunk, keyword: 0, vector: 0, fused: 0, strength: 1, rule: falling ? 'Lowest section scores' : 'Newest report' }));
     return { scope, hits, support: 1, lead: list.map((p) => trend(p, (text) => text)).join(' ') };
   }
   // Go on when most of the question is covered, or when two of its topic words share a section.
@@ -96,11 +96,11 @@ export function prepare(index, question, chosen) {
 }
 
 // Used when no language model is connected: quote the best sections word for word and mark the closest sentence.
-export function quoteAnswer(index, question, prep) {
+export function quoteAnswer(index, question, prep, most = 3) {
   const qv = index.embed(question), qt = new Set(terms(question));
   const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
   const fit = (s) => dot(qv, index.embed(s)) + [...new Set(terms(s))].reduce((n, t) => n + (qt.has(t) ? index.idf(t) : 0), 0) / 3;
-  const quotes = prep.hits.slice(0, 3).map(({ chunk: c, rule }) => ({ reportId: c.reportId, name: c.name, date: c.date, text: c.text,
+  const quotes = prep.hits.slice(0, most).map(({ chunk: c, rule }) => ({ reportId: c.reportId, name: c.name, date: c.date, text: c.text,
     mark: rule ? '' : sentences(c.text).map((s) => [s, fit(s)]).sort((a, b) => b[1] - a[1])[0][0] }));
   return { kind: 'quotes', text: prep.lead || '', quotes, cited: [...new Set(quotes.map((q) => q.reportId))] };
 }

@@ -12,20 +12,24 @@ This is a standalone rebuild for showcase. It shares no code, database or custom
 4. **Search.** Keyword search (BM25) and word vector search run together. Their rankings are combined and weak matches are cut.
 5. **Answer.** With a Gemini key, the model writes an answer from the retrieved sections and must cite them. An answer with a missing or invented source is discarded. Without a key, the page quotes the best sections word for word.
 
-The panel beside each answer shows these steps for that question.
+Each answer shows these steps above it. Open the ranking below an answer to see how its matches scored. The search itself takes a few milliseconds; the steps are revealed slowly so they can be read.
+
+The prompt bar holds the controls: **+** adds a person, the week menu sets the period, and the reading level sets how many sections are read (3, 6 or 10). Type `/` for ready questions.
 
 ## Run it
 
 ```sh
-npm start   # http://localhost:8080, quotes only
-npm test    # search, refusals, scope, numbers and server checks
+npm install
+npm run dev     # quotes only
+npm test        # search, refusals, scope, numbers and server checks
+npx wrangler dev # the full Cloudflare version
 ```
 
-There is no build step and there are no packages to install. Node 22 or newer is needed for the tests.
+Node 22.19 or newer is needed.
 
 ## Host it on Cloudflare
 
-In the Cloudflare dashboard, create a Worker by importing this repository. Leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` holds the settings. The site works at once with quoted answers.
+In the Cloudflare dashboard, create a Worker by importing this repository. Leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` holds the settings and runs the build. The site works at once with quoted answers.
 
 For written answers, open the Worker's settings and add:
 
@@ -42,6 +46,6 @@ The word vectors compare single words, so an unusual phrase can be declined or m
 
 ## Files
 
-`public/rag` holds the search and answer code, shared by the browser and the server. `src/worker.js` calls the model. `scripts/reports.source.mjs` holds the sample reports; run `node scripts/build-data.mjs` after editing them.
+`src/rag` holds the search and answer code, shared by the browser and the server. `src/app` holds the screens. `src/reactbits` holds the interface components. `src/worker.js` calls the model. `scripts/reports.source.mjs` holds the sample reports; run `node scripts/build-data.mjs` after editing them.
 
-Word vectors: [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT), cut to about 14,000 words and 8 bits. Font: Outfit (SIL Open Font License).
+Word vectors: [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT), cut to about 14,000 words and 8 bits. Interface components: [React Bits](https://reactbits.dev) by David Haz (MIT with Commons Clause, see `src/reactbits/LICENSE.md`). `PromptBar` has small changes for this app. Font: Geist (SIL Open Font License).

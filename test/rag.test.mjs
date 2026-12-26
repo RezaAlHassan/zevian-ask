@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildIndex } from '../public/rag/retrieve.js';
-import { prepare, quoteAnswer } from '../public/rag/answer.js';
+import { buildIndex } from '../src/rag/retrieve.js';
+import { prepare, quoteAnswer } from '../src/rag/answer.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url)));
 const index = buildIndex(read('reports.json'), read('vectors.json'));
@@ -54,6 +54,10 @@ test('quotes are word for word from the cited report', () => {
     const r = index.data.reports.find((y) => y.id === x.reportId);
     assert.ok(r.sections.some((s) => s.text === x.text) && x.text.includes(x.mark));
   }
+});
+test('depth sets how many sections are read', () => {
+  for (const n of [3, 6, 10]) assert.ok(prepare(index, 'How is Daniel doing?', all, n).hits.length === n);
+  assert.ok(prepare(index, FIND[0][0], all, 3).hits.length <= 3);
 });
 test('dates in the question narrow the scope', () => assert.equal(run('What did Hana say about refunds on July 3?').prep.scope.from, '2026-07-03'));
 

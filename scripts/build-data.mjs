@@ -2,7 +2,7 @@
 // Usage: node scripts/build-data.mjs /path/to/wink-embeddings-sg-100d.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import { org, kpi, people, absences, reports } from './reports.source.mjs';
-import { words } from '../public/rag/text.js';
+import { words } from '../src/rag/text.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const out = reports.map(([person, date, ...parts]) => ({

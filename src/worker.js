@@ -3,13 +3,14 @@
 // The browser sends a question and a scope. It cannot send its own evidence or prompt.
 import data from '../public/data/reports.json' with { type: 'json' };
 import vectors from '../public/data/vectors.json' with { type: 'json' };
-import { buildIndex } from '../public/rag/retrieve.js';
-import { prepare, summarise } from '../public/rag/answer.js';
-import { niceDate } from '../public/rag/text.js';
+import { buildIndex } from './rag/retrieve.js';
+import { prepare, summarise } from './rag/answer.js';
+import { niceDate } from './rag/text.js';
 
 const index = buildIndex(data, vectors);
 // One search at startup, so the first visitor stays well inside the free plan's CPU limit.
 prepare(index, 'late refund complaints', { people: [], from: '2026-06-05', to: '2026-07-10' });
+const DEPTHS = [3, 6, 10];
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -23,11 +24,12 @@ async function ask(request, env) {
   const body = await request.json().catch(() => null);
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   const { people, from, to } = body?.scope ?? {};
+  const depth = DEPTHS.includes(body?.depth) ? body.depth : 6;
   if (!question || question.length > 300 || !isDate(from) || !isDate(to) || !Array.isArray(people)) return json({ error: 'Bad request.' }, 400);
   const known = people.filter((p) => data.people.some((x) => x.id === p));
   if (known.length !== people.length) return json({ error: 'Unknown person.' }, 400);
 
-  const prep = prepare(index, question, { people: known, from, to });
+  const prep = prepare(index, question, { people: known, from, to }, depth);
   if (prep.done) return json({ fallback: true }); // Numbers and refusals never need the model.
 
   const evidence = prep.hits.map(({ chunk: c }, i) => `[${i + 1}] ${c.name}, ${niceDate(c.date)}, ${c.label}: ${c.text}`).join('\n');
