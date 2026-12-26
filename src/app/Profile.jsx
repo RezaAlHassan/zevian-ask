@@ -26,7 +26,7 @@ export default function Profile({ index, profile: p }) {
             </li>
           ))}
         </ul>
-      ) : <p className="soft">There are too few records to name a strength yet.</p>}
+      ) : <p className="soft">No strength shows in enough records yet.</p>}
       <p className="soft">{figures}</p>
       <p className="soft">Built from {p.read} records. {p.strengths.length === 1 ? 'Only one strength has enough records so far. ' : ''}A strength needs at least 2 records.</p>
     </section>
