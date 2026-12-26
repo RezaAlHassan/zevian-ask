@@ -10,7 +10,7 @@ This is a standalone rebuild for showcase. It shares no code, database or custom
 2. **Numbers.** Questions about scores and trends are calculated from the data with fixed rules.
 3. **Coverage check.** The question continues when the reports cover at least 72% of its topic words, or when two topic words share a section. Otherwise it is declined.
 4. **Search.** Keyword search (BM25) and word vector search run together. Their rankings are combined and weak matches are cut.
-5. **Answer.** With a Gemini key, the model writes an answer from the retrieved sections and must cite them. An answer with a missing or invented source is discarded. Without a key, the page quotes the best sections word for word.
+5. **Answer.** On Cloudflare, a model writes an answer from the retrieved sections and must cite them. An answer with a missing or invented source is discarded. Without a model, the page quotes the best sections word for word.
 
 Each answer shows these steps above it. Open the ranking below an answer to see how its matches scored. The search itself takes a few milliseconds; the steps are revealed slowly so they can be read.
 
@@ -29,16 +29,11 @@ Node 22.19 or newer is needed.
 
 ## Host it on Cloudflare
 
-In the Cloudflare dashboard, create a Worker by importing this repository. Leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` holds the settings and runs the build. The site works at once with quoted answers.
+In the Cloudflare dashboard, create a Worker by importing this repository. Leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` holds the settings and runs the build.
 
-For written answers, open the Worker's settings and add:
+Written answers use Cloudflare Workers AI through the `AI` binding, so there is no key to add. `src/worker.js` tries GLM 4.7 Flash first, then Gemma 4 26B.
 
-| Name | Type | Value |
-| --- | --- | --- |
-| `GEMINI_API_KEY` | Secret | A key made for this demo only, with a spending limit |
-| `GEMINI_MODEL` | Secret, optional | Default: `gemini-3.5-flash-lite` |
-
-The key stays on the server. The written answers are limited to about 10 questions per minute for each visitor. Cloudflare counts this per location, so the spending limit on the key is the real cap.
+Cloudflare includes [10,000 free units a day](https://developers.cloudflare.com/workers-ai/platform/pricing/). On the Free plan requests stop when they run out, and the page shows quoted answers until the reset at 00:00 UTC. On the Paid plan extra use is billed. Written answers are limited to about 10 questions per minute for each visitor, counted per location.
 
 ## Known limits
 

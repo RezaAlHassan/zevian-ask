@@ -61,26 +61,29 @@ test('depth sets how many sections are read', () => {
 });
 test('dates in the question narrow the scope', () => assert.equal(run('What did Hana say about refunds on July 3?').prep.scope.from, '2026-07-03'));
 
-test('server: falls back without a key, rejects invented sources, keeps the key off the client', async () => {
+test('server: falls back without a model or allowance, rejects invented sources', async () => {
   const { default: worker } = await import('../src/worker.js');
   const env = {};
   const call = async (body) => { const r = await worker.fetch(new Request('http://x/api/ask', { method: 'POST', body: JSON.stringify(body) }), env); return [r.status, await r.json()]; };
   const good = { question: FIND[0][0], scope: all };
   assert.deepEqual(await call(good), [200, { fallback: true }]);
-  env.GEMINI_API_KEY = 'test';
-  const real = globalThis.fetch; let sent;
-  const reply = (text) => { globalThis.fetch = async (u, o) => { sent = o.body; return Response.json({ candidates: [{ content: { parts: [{ text }] } }] }); }; };
-  try {
-    reply('Daniel told a caller 30 days [1].');
-    const [, ok] = await call(good);
-    assert.equal(ok.kind, 'written'); assert.equal(ok.sources[0].n, 1);
-    assert.ok(!sent.includes('password resets')); // Only retrieved sections are sent.
-    reply('Something with no source.'); assert.deepEqual((await call(good))[1], { fallback: true });
-    reply('Invented source [99].'); assert.deepEqual((await call(good))[1], { fallback: true });
-    reply('NOT_COVERED'); assert.equal((await call(good))[1].kind, 'declined');
-    assert.equal((await call({ question: 'x'.repeat(301), scope: all }))[0], 400);
-    assert.equal((await call({ question: 'hi', scope: { ...all, people: ['nobody'] } }))[0], 400);
-    env.ASK_LIMIT = { limit: async () => ({ success: false }) };
-    assert.equal((await call(good))[0], 429);
-  } finally { globalThis.fetch = real; }
+  let sent, used;
+  const answer = (text) => ({ choices: [{ message: { content: text } }] });
+  const reply = (text) => { env.AI = { run: async (m, input) => { sent = JSON.stringify(input); return answer(text); } }; };
+  reply('Daniel told a caller 30 days [1].');
+  const [, ok] = await call(good);
+  assert.equal(ok.kind, 'written'); assert.equal(ok.sources[0].n, 1);
+  assert.ok(!sent.includes('password resets')); // Only retrieved sections are sent.
+  reply('Something with no source.'); assert.deepEqual((await call(good))[1], { fallback: true });
+  reply('Invented source [99].'); assert.deepEqual((await call(good))[1], { fallback: true });
+  reply('NOT_COVERED'); assert.equal((await call(good))[1].kind, 'declined');
+  used = [];
+  env.AI = { run: async (m) => { used.push(m); if (used.length === 1) throw new Error('busy'); return answer('Daniel told a caller 30 days [1].'); } };
+  assert.equal((await call(good))[1].kind, 'written'); assert.equal(new Set(used).size, 2); // The second model took over.
+  env.AI = { run: async () => { throw new Error('daily allowance used'); } };
+  assert.deepEqual((await call(good))[1], { fallback: true });
+  assert.equal((await call({ question: 'x'.repeat(301), scope: all }))[0], 400);
+  assert.equal((await call({ question: 'hi', scope: { ...all, people: ['nobody'] } }))[0], 400);
+  env.ASK_LIMIT = { limit: async () => ({ success: false }) };
+  assert.equal((await call(good))[0], 429);
 });
