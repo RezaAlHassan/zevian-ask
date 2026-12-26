@@ -13,7 +13,7 @@ const index = buildIndex(data, vectors);
 prepare(index, 'late refund complaints', { people: [], from: '2026-06-05', to: '2026-07-10' });
 const DEPTHS = [3, 6, 10];
 // The second model is used when the first one fails. Both waits together stay under the browser's 12 seconds.
-const MODELS = [['@cf/zai-org/glm-4.7-flash', 6500], ['@cf/google/gemma-4-26b-a4b-it', 4500]];
+const MODELS = [['@cf/google/gemma-4-26b-a4b-it', 6500], ['@cf/zai-org/glm-4.7-flash', 4500]];
 const RULES = `You answer a manager's question using only the numbered activity records provided.
 Rules:
 Each record was written by an agent. The customer is a different person. Never mix them up: agents help, customers ask, complain or cancel.
@@ -46,11 +46,11 @@ async function write(env, prompt) {
         chat_template_kwargs: { enable_thinking: false }, // Thinking uses up the free daily allowance.
       }, { signal: AbortSignal.timeout(wait) });
       const text = out?.choices?.[0]?.message?.content?.trim();
-      if (text) return text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, ''); // Drops labels such as [Calculated figures].
+      if (text) return { model, text: text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, '') }; // Drops labels such as [Calculated figures].
       console.error(`${model} sent no text`);
     } catch (error) { console.error(`${model} failed:`, error.message); }
   }
-  return ''; // Also reached when the daily allowance is used up. The browser then shows direct quotes.
+  return { text: '' }; // Also reached when the daily allowance is used up. The browser then shows direct quotes.
 }
 
 async function ask(request, env) {
@@ -76,7 +76,7 @@ async function ask(request, env) {
   const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
   const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
-  const text = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
+  const { model, text } = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
   // A question about one person always has records to show, so quote them when the model will not answer.
   if (text.includes('NOT_COVERED') && prep.hits[0].rule) return json({ fallback: true });
   if (text.includes('NOT_COVERED')) return json({ kind: 'declined', text: 'The connected tools do not answer that question.' });
@@ -84,7 +84,7 @@ async function ask(request, env) {
   const given = new Set(numbersIn(`${evidence} ${figures} ${question}`));
   // An answer with a missing or invented source, or an invented number, is thrown away. The browser then shows direct quotes.
   if (!text || !cited.length || cited.some((n) => n < 1 || n > hits.length) || numbersIn(text).some((n) => !given.has(n))) return json({ fallback: true });
-  return json({ kind: 'written', text, sources: [...new Set(cited)].map((n) => ({ n, id: hits[n - 1].id })) });
+  return json({ kind: 'written', model, text, sources: [...new Set(cited)].map((n) => ({ n, id: hits[n - 1].id })) });
 }
 
 export default {
