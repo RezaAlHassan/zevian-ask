@@ -98,6 +98,7 @@ test('server: falls back without a model or allowance, rejects invented sources'
   assert.match(sent, /Agent: Daniel Osei\. Customer: Carla Voss\./);
   await call({ question: 'Who needs training on disputes?', scope: all }); assert.match(sent, /21 billing calls in the week ending July 3/);
   reply('NOT_COVERED'); assert.equal((await call(good))[1].kind, 'declined');
+  assert.deepEqual((await call({ question: "Why is Daniel's close rate dropping?", scope: all }))[1], { fallback: true });
   used = [];
   env.AI = { run: async (m) => { used.push(m); if (used.length === 1) throw new Error('busy'); return answer('Daniel told a caller 30 days [1].'); } };
   assert.equal((await call(good))[1].kind, 'written'); assert.equal(new Set(used).size, 2); // The second model took over.

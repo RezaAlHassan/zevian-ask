@@ -77,6 +77,8 @@ async function ask(request, env) {
   const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
   const text = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
+  // A question about one person always has records to show, so quote them when the model will not answer.
+  if (text.includes('NOT_COVERED') && prep.hits[0].rule) return json({ fallback: true });
   if (text.includes('NOT_COVERED')) return json({ kind: 'declined', text: 'The connected tools do not answer that question.' });
   const cited = [...text.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap((m) => m[1].split(',').map(Number));
   const given = new Set(numbersIn(`${evidence} ${figures} ${question}`));
