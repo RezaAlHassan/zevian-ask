@@ -37,14 +37,15 @@ const numbersIn = (text) => text.replace(/\[[\d,\s]+\]/g, ' ').match(/\d+(?:\.\d
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
-async function write(env, prompt) {
-  for (const [model, wait] of MODELS) {
+async function write(env, prompt, pick, info) {
+  for (const [model, wait] of pick === undefined ? MODELS : [[MODELS[pick][0], 11000]]) {
     try {
       const out = await env.AI.run(model, {
         messages: [{ role: 'system', content: RULES }, { role: 'user', content: prompt }],
         max_completion_tokens: 400, temperature: 0.2,
         chat_template_kwargs: { enable_thinking: false }, // Thinking uses up the free daily allowance.
       }, { signal: AbortSignal.timeout(wait) });
+      info.usage = out?.usage; info.raw = out?.choices?.[0]?.message?.content;
       const text = out?.choices?.[0]?.message?.content?.trim();
       if (text) return text.replace(/\s*\[(?![\d,\s]+\])[^\]]*\]/g, ''); // Drops labels such as [Calculated figures].
       console.error(`${model} sent no text`);
@@ -76,7 +77,9 @@ async function ask(request, env) {
   const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
   const evidence = hits.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
   const figures = prep.scope.people.map((p) => profile(index, prep.scope, p)).filter(Boolean).join('\n');
-  const text = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`);
+  const info = {}, started = Date.now(), pick = [0, 1].includes(body.pick) ? body.pick : undefined;
+  const text = await write(env, `Activity records:\n${evidence}\n\nCalculated figures:\n${figures}\n\nQuestion: ${question}`, pick, info);
+  if (pick !== undefined) return json({ raw: info.raw ?? null, usage: info.usage ?? null, ms: Date.now() - started, ids: hits.map((h) => h.id) });
   // A question about one person always has records to show, so quote them when the model will not answer.
   if (text.includes('NOT_COVERED') && prep.hits[0].rule) return json({ fallback: true });
   if (text.includes('NOT_COVERED')) return json({ kind: 'declined', text: 'The connected tools do not answer that question.' });
