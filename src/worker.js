@@ -55,7 +55,13 @@ async function write(env, prompt, rules = RULES) {
 // "this week" is spelled out, so the model does not have to work out any date.
 const dated = (c) => c.text.replace(/\bthis week\b/gi, `in the week ending ${niceDate(data.weeks.find((w) => w >= c.date))}`);
 const evidenceOf = (list) => list.map((c, i) => `[${i + 1}] ${niceDate(c.date)}. ${source(c)} ${dated(c)}`).join('\n');
-const limited = async (request, env) => env.ASK_LIMIT && !(await env.ASK_LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' })).success;
+// Visitors from app.zevian.co arrive through Netlify, which names them in its own header. Anyone could send that header,
+// so all requests that carry it also share one larger limit.
+async function limited(request, env) {
+  const passedOn = request.headers.get('x-nf-client-connection-ip');
+  const over = async (limit, key) => Boolean(limit) && !(await limit.limit({ key })).success;
+  return (await over(env.ASK_LIMIT, passedOn ?? request.headers.get('cf-connecting-ip') ?? 'unknown')) || (passedOn !== null && over(env.APP_LIMIT, 'app'));
+}
 
 // A profile is written once and kept in memory, because the sample data does not change.
 const profiles = new Map();

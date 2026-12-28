@@ -64,3 +64,12 @@ test('the second reading removes weak records and contradicted strengths', () =>
   assert.equal(run({ summary: true, strengths: [] }), undefined);
   assert.equal(applyCheck(draft, 'nope', records), null);
 });
+test('server: visitors from app.zevian.co have their own limit and share a larger one', async () => {
+  const { default: worker } = await import('../src/worker.js');
+  const keys = [];
+  const env = (app) => ({ AI: {}, ASK_LIMIT: { limit: async ({ key }) => { keys.push(key); return { success: true }; } }, APP_LIMIT: { limit: async () => ({ success: app }) } });
+  const ask = async (headers, app) => (await worker.fetch(new Request('http://x/api/profile?person=omar', { headers }), env(app))).status;
+  assert.equal(await ask({ 'x-nf-client-connection-ip': '1.1.1.1', 'cf-connecting-ip': '2.2.2.2' }, false), 429);
+  assert.notEqual(await ask({ 'cf-connecting-ip': '2.2.2.2' }, false), 429);
+  assert.deepEqual(keys, ['1.1.1.1', '2.2.2.2']);
+});
