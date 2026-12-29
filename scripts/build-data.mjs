@@ -2,6 +2,7 @@
 // Usage: node scripts/build-data.mjs /path/to/wink-embeddings-sg-100d.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import { org, people, tools, weeks, figures, records } from './activity.source.mjs';
+import * as product from './product.source.mjs';
 import { words } from '../src/rag/text.js';
 
 const TOOL = { call: 'hubspot', note: 'hubspot', email: 'gmail', meeting: 'calendar' };
@@ -20,11 +21,22 @@ const out = records.map(([person, date, kind, contact, text]) => {
 });
 writeFileSync(new URL('../public/data/activity.json', import.meta.url), JSON.stringify({ org, people, tools, weeks, days, records: out }));
 
+// The product team sample holds records only. Status and topic let the app list and count them.
+const PRODUCT_TOOL = { release: 'github', 'pull request': 'github', issue: 'github', design: 'figma', review: 'play', email: 'gmail', meeting: 'calendar' };
+const times = {};
+const made = product.records.map(([person, date, kind, contact, text, more]) => {
+  const key = `${person}-${date}`;
+  times[key] = (times[key] ?? 0) + 1;
+  return { id: `${key}-${times[key]}`, person, date, tool: PRODUCT_TOOL[kind], kind, contact, text, ...more };
+});
+writeFileSync(new URL('../public/data/product.json', import.meta.url), JSON.stringify({ sample: 'product', org: product.org, people: product.people, tools: product.tools,
+  topics: product.topics, weeks: product.weeks, start: day(product.weeks[0], 4), days: [], records: made }));
+
 const src = process.argv[2];
 if (!src) { console.log('Activity written. Pass the vector file to rebuild vectors.json too.'); process.exit(); }
 const emb = JSON.parse(readFileSync(src, 'utf8'));
 const KEEP = 14000; // most common English words, plus every word in the records
-const need = new Set(records.flatMap((r) => words(r[4])));
+const need = new Set([...records, ...product.records].flatMap((r) => words(r[4])));
 const vocab = emb.words.filter((w, i) => /^[a-z]+$/.test(w) && (i < KEEP || need.has(w)));
 const dims = emb.dimensions;
 const bytes = new Int8Array(vocab.length * dims);

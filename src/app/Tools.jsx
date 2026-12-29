@@ -1,3 +1,4 @@
+import { PRODUCT } from './engine.js';
 import Face from './Face.jsx';
 import { ToolLogo } from './ToolLogo.jsx';
 
@@ -19,7 +20,7 @@ export default function Tools({ index, on, onChange }) {
               {t.owner === 'manager' ? <span>Connected once by the manager</span> : (
                 <>
                   <span className="faces">{t.people.map((id) => <Face key={id} id={id} name={index.names[id]} />)}</span>
-                  <span>Connected by {t.people.length} of {people.length} reps</span>
+                  <span>Connected by {t.people.length} of {people.length} {PRODUCT ? 'people' : 'reps'}</span>
                 </>
               )}
               <span>{t.id === 'hubspot' ? `${calls} calls, ${count} notes saved` : `${count} records saved`}</span>
@@ -28,8 +29,8 @@ export default function Tools({ index, on, onChange }) {
         );
       })}
       <ul className="plain">
-        <li>Zevian saves the figures, a short summary and where each record came from.</li>
-        <li>Reps can see everything saved about them.</li>
+        <li>Zevian saves {PRODUCT ? 'the status' : 'the figures'}, a short summary and where each record came from.</li>
+        <li>{PRODUCT ? 'Everyone' : 'Reps'} can see everything saved about them.</li>
       </ul>
     </main>
   );

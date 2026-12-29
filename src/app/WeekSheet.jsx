@@ -4,7 +4,7 @@ import { Cancel01Icon } from '@hugeicons/core-free-icons';
 import { niceDate } from '../rag/text.js';
 import { weekStart } from '../rag/retrieve.js';
 import { total } from '../rag/figures.js';
-import { loadProfile } from './engine.js';
+import { loadProfile, PRODUCT } from './engine.js';
 import Face from './Face.jsx';
 import { withLogos } from './ToolLogo.jsx';
 import Profile from './Profile.jsx';
@@ -13,7 +13,7 @@ import Profile from './Profile.jsx';
 function read(index, open) {
   if (!open) return null;
   const id = open.match(/^person-([a-z]+)$/)?.[1];
-  if (index.names[id]) return { who: id, profile: true };
+  if (index.names[id] && !PRODUCT) return { who: id, profile: true };
   const record = open.startsWith('record-') ? index.chunks.find((c) => c.id === open.slice(7)) : null;
   const [, person, date] = open.match(/^week-([a-z]+)-(\d{4}-\d{2}-\d{2})$/) ?? [];
   const who = record?.person ?? person, friday = record ? index.data.weeks.find((w) => w >= record.date) : date;
@@ -60,7 +60,7 @@ export default function WeekSheet({ index, tools, open, onClose }) {
             <div><h2>{index.names[week.who]}</h2><p className="soft">{week.profile ? index.data.people.find((p) => p.id === week.who).title : `${niceDate(week.from)} to ${niceDate(week.friday)}`}</p></div>
             <button type="button" className="icon" onClick={onClose} aria-label="Close activity"><HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={2} /></button>
           </div>
-          {week.profile ? <ProfileSheet index={index} person={week.who} tools={tools} /> : <a className="text-link" href={`#person-${week.who}`}>View profile</a>}
+          {week.profile ? <ProfileSheet index={index} person={week.who} tools={tools} /> : PRODUCT ? null : <a className="text-link" href={`#person-${week.who}`}>View profile</a>}
           {week.record ? <Item c={week.record} chosen /> : null}
           {week.sum ? (
             <dl className="stats">

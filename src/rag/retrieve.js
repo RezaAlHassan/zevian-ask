@@ -68,6 +68,12 @@ export function resolveScope(index, question, scope) {
   const week = (friday) => narrow(weekStart(friday), friday);
   if (!dated && fridays.length && /\b(this week|latest|most recent)\b/i.test(question)) week(fridays.at(-1));
   if (!dated && fridays.length > 1 && /\blast week\b/i.test(question)) week(fridays.at(-2));
+  // The product sample also reads "this month" and "last month".
+  if (!dated && index.data.sample === 'product') {
+    const month = scope.to.slice(0, 7), before = `${month.slice(0, 5)}${String(month.slice(5) - 1).padStart(2, '0')}`;
+    if (/\bthis month\b/i.test(question)) narrow(`${month}-01`, `${month}-31`);
+    if (/\blast month\b/i.test(question)) narrow(`${before}-01`, `${before}-31`);
+  }
   return { people: named.length ? named.filter((p) => allowed.includes(p)) : allowed, from, to, tools: scope.tools ?? index.data.tools.map((t) => t.id),
     named, outside: named.filter((p) => !allowed.includes(p)) };
 }

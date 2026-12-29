@@ -1,11 +1,14 @@
 // Turns retrieved evidence into an answer.
 import { inside, resolveScope, search } from './retrieve.js';
 import { figureAnswer, profile } from './figures.js';
+import { isProduct, productAnswer } from './product.js';
 import { content, terms, sentences } from './text.js';
 
 export const MIN_SUPPORT = 0.72;
 const DOWN = /^(behind|drop\w*|slip\w*|declin\w*|fall\w*|fell|down|worse|struggl\w*|low|lower|lowest)$/;
 const META = new RegExp(DOWN.source.slice(0, -2) + '|targets?|doing|going|getting|summar\\w*|update|progress|latest|recent|recently|perform\\w*|improv\\w*|better|up|high|higher|clos\\w*|rate|calls?|callbacks?|last|june|july|\\d+)$');
+// The same for the product sample, where a person's work is asked about.
+const WORK = new RegExp(META.source.slice(0, -2) + '|work\\w*|ship\\w*|build\\w*|built|design\\w*|mak\\w*|done|finish\\w*|busy|focus\\w*|now|today|currently|month)$');
 // "Why is Daniel dropping?" names no topic, so these words find the records that describe trouble.
 const TROUBLE = {
   calls: 'transferred to billing, unsure, wrong answer, on hold, asked for training on disputes',
@@ -18,7 +21,8 @@ export function prepare(index, question, chosen, depth = 6) {
   const stop = (text, rest) => ({ scope, hits: [], support: 0, ...rest, done: { kind: 'declined', text, cited: [] } });
   if (scope.outside.length && !scope.people.length) return stop(`${scope.outside.map((p) => index.names[p]).join(' and ')} is outside the scope you picked. Add them to the scope and ask again.`);
   if (!scope.tools.length) return stop('Every tool is turned off. Turn one on in Tools and ask again.');
-  const counted = figureAnswer(index, question, scope);
+  const product = isProduct(index);
+  const counted = (product ? productAnswer : figureAnswer)(index, question, scope);
   if (counted) return { scope, hits: [], support: 1, done: counted };
   const { hits, support, together, pool } = search(index, question, scope, depth);
   if (!pool) return stop('There is no activity for these people, dates and tools.');
@@ -26,8 +30,8 @@ export function prepare(index, question, chosen, depth = 6) {
   // "How is Maya doing?" and "Why is Daniel dropping?" name a person but no topic.
   // They read that person's own records: signs of trouble for a drop, the newest ones otherwise.
   const topic = content(question.replace(/['’]s\b/g, '')).filter((w) => !index.data.people.some((p) => p.name.toLowerCase().split(' ').includes(w)));
-  if (scope.named.length && topic.every((w) => META.test(w))) {
-    const falling = topic.some((w) => DOWN.test(w));
+  if (scope.named.length && topic.every((w) => (product ? WORK : META).test(w))) {
+    const falling = !product && topic.some((w) => DOWN.test(w));
     const about = chosen.topic ?? (topic.some((w) => /^callbacks?$/.test(w)) ? 'callbacks' : 'calls');
     const found = falling ? search(index, TROUBLE[about], scope, depth).hits
       : index.chunks.filter((c) => inside(scope, c)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, depth).map((chunk) => ({ chunk }));
@@ -35,7 +39,7 @@ export function prepare(index, question, chosen, depth = 6) {
   }
   // Go on when most of the question is covered, or when two of its topic words share a record.
   if ((support < MIN_SUPPORT && together < 2) || !hits.length) {
-    return stop('The connected tools hold nothing on that. Try a longer period, or ask about calls, customers, call backs or emails.', { hits, support });
+    return stop(`The connected tools hold nothing on that. Try a longer period, or ask about ${product ? 'releases, designs, bugs or what users write' : 'calls, customers, call backs or emails'}.`, { hits, support });
   }
   return { scope, hits, support, together, lead: '' };
 }

@@ -2,14 +2,19 @@
 import { buildIndex, inside, resolveScope, weekStart } from '../rag/retrieve.js';
 import { prepare, quoteAnswer, MIN_SUPPORT } from '../rag/answer.js';
 import { checkProfile, profileAsked } from '../rag/profile.js';
+import { isProduct } from '../rag/product.js';
 import { niceDate } from '../rag/text.js';
 import { canTarget, targetTopic, targetTurn } from '../rag/targets.js';
 
 export const SAMPLE_TARGET = 'Each rep should close 75 calls a week';
 export const DEPTHS = { 'Quick read': { read: 3, quotes: 2 }, 'Standard read': { read: 6, quotes: 3 }, 'Deep read': { read: 10, quotes: 6 } };
 
+// The address picks the sample: ?team=product opens the product team, any other address the support team.
+export const PRODUCT = (new URLSearchParams(location.search).get('team') ?? import.meta.env.VITE_TEAM) === 'product';
+
 export async function loadIndex() {
   const load = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
+  if (PRODUCT) return buildIndex(...await Promise.all([load('./data/product.json'), load('./data/vectors.json')]));
   const [data, vectors, profiles, digest] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json'), load('./data/profiles.json'), load('./data/digest.json')]);
   return { ...buildIndex(data, vectors), profiles, digest };
 }
@@ -18,9 +23,9 @@ export const rangeText = (s) => (s.from === s.to ? niceDate(s.from) : `${niceDat
 const sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
 
 export function periods(index) {
-  const { days, weeks } = index.data;
-  const make = (key, name, from, to) => ({ key, name, tag: `${sum(days.filter((d) => d.date >= from && d.date <= to), 'calls').toLocaleString('en')} calls`, from, to });
-  const start = days.map((d) => d.date).sort()[0], end = weeks.at(-1);
+  const { days, weeks, records } = index.data;
+  const make = (key, name, from, to) => ({ key, name, tag: isProduct(index) ? `${records.filter((r) => r.date >= from && r.date <= to).length} records` : `${sum(days.filter((d) => d.date >= from && d.date <= to), 'calls').toLocaleString('en')} calls`, from, to });
+  const start = index.data.start ?? days.map((d) => d.date).sort()[0], end = weeks.at(-1);
   return [
     make('all', 'All weeks', start, end),
     make('july', 'July', '2026-07-01', end),
@@ -36,7 +41,7 @@ async function write(question, scope, depth) {
   try {
     const res = await fetch('/api/ask', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ question, scope, depth }), signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ question, scope, depth, ...(PRODUCT && { sample: 'product' }) }), signal: AbortSignal.timeout(12000),
     });
     if ([403, 404, 405, 501].includes(res.status)) live = false; // Static hosting has no server code.
     if (!res.ok) return null;
@@ -79,7 +84,7 @@ export function think(index, question, period, effort, tools) {
     return { steps: target.steps, settled: target.settled, answer: Promise.resolve(target.answer) };
   }
   const asked = resolveScope(index, question, chosen);
-  const person = profileAsked(question, asked.named);
+  const person = isProduct(index) ? null : profileAsked(question, asked.named);
   if (person) {
     const count = index.chunks.filter((c) => c.person === person && tools.includes(c.tool)).length;
     return { steps: [`Opened every record from ${index.names[person]}`, 'Looked for work that repeats', 'Counted the records and weeks behind each strength'], settled: `Read ${count} records`,
@@ -93,7 +98,11 @@ export function think(index, question, period, effort, tools) {
   const who = prep.scope.people.length === index.data.people.length ? 'everyone' : and(prep.scope.people.map((p) => index.names[p]));
   const steps = [prep.scope.tools.length ? `Opened ${and(prep.scope.tools.map((t) => index.toolNames[t]))} for ${who}, ${rangeText(prep.scope)}` : 'Found no tool turned on'];
   let settled;
-  if (prep.done?.kind === 'numbers') {
+  if (prep.done?.kind === 'list') {
+    const { count, noun, groups } = prep.done, read = `${count} ${noun[count === 1 ? 0 : 1]}`;
+    steps.push(groups ? 'Saw a question to count' : 'Saw a question about status', groups ? `Grouped ${read} by topic` : `Checked the status of ${read}`);
+    settled = groups ? `Counted ${read}` : `Checked ${read}`;
+  } else if (prep.done?.kind === 'numbers') {
     steps.push('Saw a question about figures', `Added up ${calls.toLocaleString('en')} calls`);
     settled = `Counted from ${calls.toLocaleString('en')} calls`;
   } else if (prep.done) {
@@ -114,12 +123,13 @@ export function think(index, question, period, effort, tools) {
   return { prep, steps, settled, answer };
 }
 
-export function followUps(index, question, turn) {
+export function followUps(index, question, turn, asked = []) {
   if (turn.answer.kind === 'targets') {
     const behind = turn.answer.groups.flatMap((g) => g.rows).find((r) => r.met === false);
     if (!targets.length) return [SAMPLE_TARGET];
     return [behind && `Why is ${behind.name.split(' ')[0]} behind target?`, 'Who is behind target?', 'Remove all targets'].filter((q) => q && q !== question).slice(0, 3);
   }
+  if (isProduct(index)) return ['What shipped in the Android app this week?', 'Which designs are ready to build?', 'What are users reporting most?', 'Which customer problems keep coming back?', 'What is blocked?', 'What is next?'].filter((q) => !asked.includes(q)).slice(0, 3);
   const person = turn.answer.profile?.person ?? index.chunks.find((c) => c.id === turn.answer.cited?.[0])?.person ?? turn.answer.groups?.[0]?.rows[0]?.person;
   const first = person && index.names[person].split(' ')[0];
   const pool = [first && `How is ${first} doing?`, 'Who improved the most?', 'Did anyone promise the wrong refund period?', 'How did the team handle the phone outage?'];
