@@ -14,9 +14,21 @@ export const PRODUCT = (new URLSearchParams(location.search).get('team') ?? impo
 
 export async function loadIndex() {
   const load = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r.json(); };
-  if (PRODUCT) return buildIndex(...await Promise.all([load('./data/product.json'), load('./data/vectors.json')]));
+  if (PRODUCT) {
+    // The word vectors are the large file. Lists and counts work without them, so the page opens first and the search waits for them.
+    const vectors = load('./data/vectors.json').catch(() => load('./data/vectors.json')).catch(() => null);
+    const data = await load('./data/product.json');
+    const quick = buildIndex(data, { words: '', data: '', dims: 0, ranks: [] });
+    return { ...quick, full: vectors.then((v) => (v ? buildIndex(data, v) : quick)) };
+  }
   const [data, vectors, profiles, digest] = await Promise.all([load('./data/activity.json'), load('./data/vectors.json'), load('./data/profiles.json'), load('./data/digest.json')]);
   return { ...buildIndex(data, vectors), profiles, digest };
+}
+
+// The index a question needs: the quick one for a list or a count, the full one for a search.
+export function indexFor(index, question, period, tools) {
+  if (!index.full || prepare(index, question, { people: [], from: period.from, to: period.to, tools }).done?.kind === 'list') return index;
+  return index.full;
 }
 
 export const rangeText = (s) => (s.from === s.to ? niceDate(s.from) : `${niceDate(s.from)} to ${niceDate(s.to)}`);

@@ -9,7 +9,7 @@ import Activity from './Activity.jsx';
 import Digest from './Digest.jsx';
 import Tools from './Tools.jsx';
 import WeekSheet from './WeekSheet.jsx';
-import { DEPTHS, followUps, hasTargets, loadIndex, periods, PRODUCT, SAMPLE_TARGET, think } from './engine.js';
+import { DEPTHS, followUps, hasTargets, indexFor, loadIndex, periods, PRODUCT, SAMPLE_TARGET, think } from './engine.js';
 
 const IDEAS = PRODUCT ? ['What shipped this week?', 'Which designs are ready to build?', 'What are users reporting most?', 'Which customer problems keep coming back?'] : ['Did anyone promise the wrong refund period?', "Why is Daniel's close rate dropping?", 'Who closed the most calls?', 'Who missed call backs?'];
 const COMMANDS = (PRODUCT ? [
@@ -74,7 +74,10 @@ export default function App() {
     const used = { period: model ?? period[0], effort: effort ?? 'Standard read' };
     setBusy(true);
     setTurns((list) => [...list, { id, question, used, steps: [], working: true }]);
-    const { prep, steps, settled, answer } = think(index, question, used.period, used.effort, tools ?? index.data.tools.map((t) => t.id));
+    const on = tools ?? index.data.tools.map((t) => t.id);
+    const source = await indexFor(index, question, used.period, on);
+    if (run.current !== id) return;
+    const { prep, steps, settled, answer } = think(source, question, used.period, used.effort, on);
     // The search takes a few milliseconds. Steps appear one by one so they can be read.
     for (let i = 1; i <= steps.length; i++) {
       if (run.current !== id) return;
